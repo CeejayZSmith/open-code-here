@@ -7,20 +7,22 @@
 #   PREFIX/och               the wrapper        (default PREFIX: ~/.local/bin)
 #   PREFIX/open-code-here    symlink to och
 #   ~/.config/och/opencode.json   opencode config (only if absent)
+#   ~/.config/och/mounts          extra dirs, read-only (only if absent)
 #   ~/.config/och/keys/           per-provider secret files (empty)
 #   ~/.config/och/secrets.env     optional env file (only if absent)
 #
 # Existing config and secrets are never overwritten. Edit the config with
-# `och config`.
+# `och config`, and the extra dirs with `och config mounts`.
 
 set -eu
 
-VERSION="2.0.0"
+VERSION="2.1.0"
 IMAGE="${OCH_IMAGE:-ghcr.io/anomalyco/opencode:latest}"
 
 prefix="${OCH_PREFIX:-$HOME/.local/bin}"
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/och"
 config_file="$config_dir/opencode.json"
+mounts_file="$config_dir/mounts"
 keys_dir="$config_dir/keys"
 secrets_file="$config_dir/secrets.env"
 
@@ -93,6 +95,23 @@ else
 	printf 'och-install: installed %s\n' "$config_file"
 fi
 
+# Seed the extra-directories file only if absent.
+if [ -f "$mounts_file" ]; then
+	printf 'och-install: keeping existing %s\n' "$mounts_file"
+else
+	cat >"$mounts_file" <<'EOF'
+# Extra directories mounted read-only at /workspace/external/NAME.
+# One absolute path per line. Blank lines and #-comments are ignored.
+# You can also pass them per-run with: och -d DIR [-d DIR ...]
+#
+# Example:
+#   ~/src/mylib
+#   ~/src/myproject/docs
+EOF
+	chmod 0644 "$mounts_file"
+	printf 'och-install: created %s\n' "$mounts_file"
+fi
+
 # Seed the optional secrets env file only if absent.
 if [ -f "$secrets_file" ]; then
 	printf 'och-install: keeping existing %s\n' "$secrets_file"
@@ -106,6 +125,7 @@ printf '\nNext steps:\n'
 printf '  1. Add your provider/model:   och config\n'
 printf '  2. (optional) Put secret files in %s\n' "$keys_dir"
 printf '     and reference them from the config as {file:/run/och/keys/NAME}\n'
+printf '  3. (optional) Add extra dirs: och config mounts\n'
 
 # Ensure the prefix is on PATH.
 case ":$PATH:" in

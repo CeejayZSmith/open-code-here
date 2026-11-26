@@ -3,24 +3,33 @@
 #
 # Usage:
 #   och [options] [directory]
-#   och config [FILE]
+#   och config [mounts|FILE]
 #   open-code-here [options] [directory]
+#
+# The chosen directory is mounted writable at /workspace/main and becomes the
+# working directory. Extra directories (see -d and the mounts file) are mounted
+# read-only under /workspace/external/NAME.
 #
 # Options:
 #   -t, --template NAME   Access template (default: "full"). Use "unity" to
 #                         expose only Assets/, ProjectSettings/, Packages/.
+#   -d, --dir DIR         Mount an extra directory read-only at
+#                         /workspace/external/BASENAME. Repeatable.
 #   -c, --create          Create missing directories required by the template.
 #       --no-pull         Do not pull the image if it is missing.
 #   -h, --help            Show this help.
 #   -V, --version         Show version.
 #
 # Subcommands:
-#   config [FILE]         Open the och opencode config (or FILE) in $EDITOR.
+#   config                Open the och opencode config in $EDITOR.
+#   config mounts         Open the extra-directories file in $EDITOR.
+#   config FILE           Open FILE in $EDITOR.
 #
 # If no directory is given, the current directory is used.
 #
 # Configuration lives in ~/.config/och/:
 #   opencode.json         opencode config (edit with: och config)
+#   mounts                extra dirs to mount read-only (one per line, # = comment)
 #   keys/                 per-provider secret files, mounted at /run/och/keys/
 #   secrets.env           optional env vars, mounted at /run/och/secrets.env
 #
@@ -32,16 +41,19 @@
 
 set -eu
 
-VERSION="2.0.0"
+VERSION="2.1.0"
 IMAGE="${OCH_IMAGE:-ghcr.io/anomalyco/opencode:latest}"
 DATA_VOLUME="${OCH_DATA_VOLUME:-opencode-data}"
 CONFIG_VOLUME="${OCH_CONFIG_VOLUME:-opencode-config}"
 CACHE_VOLUME="${OCH_CACHE_VOLUME:-opencode-cache}"
 STATE_VOLUME="${OCH_STATE_VOLUME:-opencode-state}"
 WORKDIR="/workspace"
+MAIN_DIR="$WORKDIR/main"
+EXTERNAL_DIR="$WORKDIR/external"
 CONTAINER_HOME="/home/opencode"
 OCH_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/och"
 OCH_CONFIG_FILE="$OCH_CONFIG_DIR/opencode.json"
+OCH_MOUNTS_FILE="$OCH_CONFIG_DIR/mounts"
 OCH_KEYS_DIR="$OCH_CONFIG_DIR/keys"
 OCH_SECRETS_FILE="$OCH_CONFIG_DIR/secrets.env"
 
@@ -80,14 +92,22 @@ open_editor() {
 # Handle the `config` subcommand before generic option parsing.
 if [ "${1:-}" = "config" ]; then
 	shift
-	[ "$#" -le 1 ] || die "config takes at most one FILE argument"
-	open_editor "${1:-$OCH_CONFIG_FILE}"
+	[ "$#" -le 1 ] || die "config takes at most one argument"
+	case "${1:-}" in
+	"") open_editor "$OCH_CONFIG_FILE" ;;
+	mounts) open_editor "$OCH_MOUNTS_FILE" ;;
+	*) open_editor "$1" ;;
+	esac
 	exit 0
 fi
 
 template="full"
 create=0
 pull=1
+# Extra directories requested with -d/--dir, newline-separated.
+extra_dirs=""
+# Positional arguments (at most one directory), newline-separated.
+positional=""
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
@@ -108,6 +128,17 @@ while [ "$#" -gt 0 ]; do
 		template="${1#*=}"
 		shift
 		;;
+	-d | --dir)
+		[ "$#" -ge 2 ] || die "option $1 requires an argument"
+		extra_dirs="$extra_dirs
+$2"
+		shift 2
+		;;
+	--dir=*)
+		extra_dirs="$extra_dirs
+${1#*=}"
+		shift
+		;;
 	-c | --create)
 		create=1
 		shift
@@ -118,22 +149,40 @@ while [ "$#" -gt 0 ]; do
 		;;
 	--)
 		shift
+		# Everything after -- is positional.
+		for arg in "$@"; do
+			positional="$positional
+$arg"
+		done
+		set --
 		break
 		;;
 	-*)
 		die "unknown option: $1 (try --help)"
 		;;
 	*)
-		break
+		positional="$positional
+$1"
+		shift
 		;;
 	esac
 done
 
-if [ "$#" -gt 1 ]; then
-	die "too many arguments (try --help)"
-fi
+# Positionals collected newline-separated; only one directory is allowed.
+target=""
+npos=0
+old_ifs="$IFS"
+IFS='
+'
+for arg in $positional; do
+	[ -n "$arg" ] || continue
+	npos=$((npos + 1))
+	target="$arg"
+done
+IFS="$old_ifs"
+[ "$npos" -le 1 ] || die "too many arguments (try --help)"
 
-target="${1:-$PWD}"
+target="${target:-$PWD}"
 [ -d "$target" ] || die "not a directory: $target"
 target="$(cd "$target" && pwd)"
 
@@ -141,6 +190,34 @@ case "$template" in
 full | unity) : ;;
 *) die "unknown template: $template (available: full, unity)" ;;
 esac
+
+# Resolve a directory to its absolute path, or die.
+resolve_dir() {
+	[ -d "$1" ] || die "not a directory: $1"
+	(cd "$1" && pwd)
+}
+
+# Show path relative to $HOME when it lives there, for friendlier messages.
+display_path() {
+	case "$1" in
+	"$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
+# Gather extra directory sources: the mounts file first, then -d flags. Flags
+# are appended last so they take precedence in the (de-duplicated) list.
+mount_sources=""
+if [ -f "$OCH_MOUNTS_FILE" ]; then
+	while IFS= read -r line || [ -n "$line" ]; do
+		line="${line%%#*}"
+		line="$(printf '%s' "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+		[ -n "$line" ] || continue
+		mount_sources="$mount_sources
+$line"
+	done <"$OCH_MOUNTS_FILE"
+fi
+mount_sources="$mount_sources$extra_dirs"
 
 need_docker
 
@@ -152,11 +229,12 @@ fi
 uid="$(id -u)"
 gid="$(id -g)"
 
-# Determine the mounted (host) directories for the chosen template.
+# Main directory mount: the template decides which paths are exposed, always
+# rooted at /workspace/main so extra dirs can live beside it at /workspace/external.
 mounts=""
 case "$template" in
 full)
-	mounts="$target:$WORKDIR"
+	mounts="$target:$MAIN_DIR"
 	;;
 unity)
 	for name in Assets ProjectSettings Packages; do
@@ -170,10 +248,67 @@ unity)
 			fi
 		fi
 		mounts="$mounts
-$host_dir:$WORKDIR/$name"
+$host_dir:$MAIN_DIR/$name"
 	done
 	;;
 esac
+
+# Extra directories, mounted read-only at /workspace/external/BASENAME.
+# Track the source paths we've seen (to de-duplicate repeated entries) and the
+# external names/abs paths already taken (to catch basename collisions).
+taken_names=""
+seen_paths=""
+seen_abs=""
+
+old_ifs="$IFS"
+IFS='
+'
+for dir in $mount_sources; do
+	[ -n "$dir" ] || continue
+	# Expand a leading ~ or ~/ to $HOME so hand-edited mounts files are friendly.
+	case "$dir" in
+	"~") dir="$HOME" ;;
+	"~/"*) dir="$HOME/${dir#"~/"}" ;;
+	esac
+	abs="$(resolve_dir "$dir")"
+	# Skip exact repeats of the same source directory.
+	already=0
+	case "$seen_paths
+" in
+	*"
+$abs
+"*) already=1 ;;
+	esac
+	[ "$already" -eq 1 ] && continue
+	seen_paths="$seen_paths
+$abs"
+	name="$(basename "$abs")"
+	taken=0
+	case "$taken_names
+" in
+	*"
+$name
+"*) taken=1 ;;
+	esac
+	if [ "$taken" -eq 1 ]; then
+		# Same name: only an error if it maps to a different directory.
+		case "$seen_abs
+" in
+		*"
+$name=$abs
+"*) continue ;;
+		esac
+		IFS="$old_ifs"
+		die "duplicate external directory name '$name' (from $(display_path "$abs")); rename one to avoid /workspace/external collision"
+	fi
+	taken_names="$taken_names
+$name"
+	seen_abs="$seen_abs
+$name=$abs"
+	mounts="$mounts
+$abs:$EXTERNAL_DIR/$name:ro"
+done
+IFS="$old_ifs"
 
 # Ensure the persistent volumes are writable by the (non-root) container user.
 # Only chown when a sentinel is absent so subsequent runs are fast.
@@ -199,7 +334,7 @@ fi
 set -- run --rm -it \
 	--user "$uid:$gid" \
 	-e "HOME=$CONTAINER_HOME" \
-	-w "$WORKDIR" \
+	-w "$MAIN_DIR" \
 	-v "$DATA_VOLUME:$CONTAINER_HOME/.local/share/opencode" \
 	-v "$STATE_VOLUME:$CONTAINER_HOME/.local/state" \
 	-v "$CONFIG_VOLUME:$CONTAINER_HOME/.config/opencode" \
@@ -223,7 +358,8 @@ if [ -f "$OCH_SECRETS_FILE" ]; then
 	set -- "$@" --env-file "$OCH_SECRETS_FILE"
 fi
 
-# Add template mounts. Split on newlines so paths with spaces stay intact.
+# Add template and extra-directory mounts. Split on newlines so paths with
+# spaces stay intact.
 old_ifs="$IFS"
 IFS='
 '

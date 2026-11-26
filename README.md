@@ -49,15 +49,39 @@ och                       # current directory
 och ~/project             # specific directory
 open-code-here ~/project  # same thing
 och --template unity ~/game
+och ~/docs -d ~/src/mylib -d ~/src/core  # extra read-only directories
 ```
+
+The chosen directory is mounted **writable** at `/workspace/main` and is the
+working directory. Extra directories are mounted **read-only** at
+`/workspace/external/NAME` (where `NAME` is the directory's basename), so
+opencode can read other repos without being able to modify them.
 
 Runs opencode as your UID/GID so files aren't created as root. Session data
 lives in the `opencode-data` / `opencode-config` / `opencode-cache` /
 `opencode-state` volumes.
 
+### Extra directories
+
+Give opencode access to other directories (e.g. source repos for the docs you
+are writing) in two ways:
+
+- **Per run**: `-d, --dir DIR` (repeatable). Mounted read-only.
+- **Persistent**: list them in `~/.config/och/mounts`, one path per line
+  (`#` starts a comment). Edit it with `och config mounts`.
+
+```sh
+och config mounts   # opens ~/.config/och/mounts in $EDITOR
+```
+
+Each extra is mounted at `/workspace/external/<basename>` read-only. Two extras
+with the same basename (or one clashing with an existing `external` name) is an
+error — rename one on disk.
+
 ### Options
 
-- `-t, --template NAME` — access template. `full` (default) mounts the whole directory; `unity` mounts only `Assets/`, `ProjectSettings/`, `Packages/`.
+- `-t, --template NAME` — access template. `full` (default) mounts the whole directory under `/workspace/main`; `unity` mounts only `Assets/`, `ProjectSettings/`, `Packages/`.
+- `-d, --dir DIR` — mount an extra directory read-only at `/workspace/external/BASENAME`. Repeatable.
 - `-c, --create` — create missing template directories.
 - `--no-pull` — don't pull the image if missing.
 - `-h, --help`
