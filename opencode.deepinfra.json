@@ -1,0 +1,24 @@
+{
+  "//": "DeepInfra config. Copy to ~/.config/och/opencode.json. Key file: ~/.config/och/keys/deepinfra",
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "deepinfra": {
+      "name": "DeepInfra",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://api.deepinfra.com/v1/openai",
+        "apiKey": "{file:/run/och/keys/deepinfra}"
+      },
+      "models": {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+          "name": "DeepSeek V4.1 Flash 1017",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          }
+        }
+      }
+    }
+  },
+  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017"
+}

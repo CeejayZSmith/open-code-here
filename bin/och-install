@@ -1,0 +1,150 @@
+#!/bin/sh
+# och-install - install the `och` / `open-code-here` command for the current user.
+#
+# Usage: och-install [--no-pull] [--modify-path] [--prefix DIR]
+#
+# Files installed:
+#   PREFIX/och               the wrapper        (default PREFIX: ~/.local/bin)
+#   PREFIX/open-code-here    symlink to och
+#   ~/.config/och/opencode.json   opencode config (only if absent)
+#   ~/.config/och/keys/           per-provider secret files (empty)
+#   ~/.config/och/secrets.env     optional env file (only if absent)
+#
+# Existing config and secrets are never overwritten. Edit the config with
+# `och config`.
+
+set -eu
+
+VERSION="2.0.0"
+IMAGE="${OCH_IMAGE:-ghcr.io/anomalyco/opencode:latest}"
+
+prefix="${OCH_PREFIX:-$HOME/.local/bin}"
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/och"
+config_file="$config_dir/opencode.json"
+keys_dir="$config_dir/keys"
+secrets_file="$config_dir/secrets.env"
+
+pull=1
+modify_path=0
+
+PATH_MARKER_BEGIN="# >>> och >>>"
+PATH_MARKER_END="# <<< och <<<"
+
+usage() {
+	sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+die() {
+	printf 'och-install: %s\n' "$1" >&2
+	exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	-V | --version)
+		printf 'och-install %s\n' "$VERSION"
+		exit 0
+		;;
+	--no-pull)
+		pull=0
+		shift
+		;;
+	--modify-path)
+		modify_path=1
+		shift
+		;;
+	--prefix)
+		[ "$#" -ge 2 ] || die "option --prefix requires an argument"
+		prefix="$2"
+		shift 2
+		;;
+	--prefix=*)
+		prefix="${1#*=}"
+		shift
+		;;
+	*)
+		die "unknown argument: $1 (try --help)"
+		;;
+	esac
+done
+
+src_dir="$(cd "$(dirname "$0")" && pwd)"
+repo_root="$(cd "$src_dir/.." && pwd)"
+[ -f "$src_dir/och" ] || die "cannot find och next to installer ($src_dir)"
+[ -f "$repo_root/opencode.json" ] || die "cannot find opencode.json in repo root"
+
+mkdir -p "$prefix" "$config_dir" "$keys_dir"
+chmod 700 "$config_dir" "$keys_dir" 2>/dev/null || true
+
+install -m 0755 "$src_dir/och" "$prefix/och"
+ln -sf "och" "$prefix/open-code-here"
+printf 'och-install: installed %s\n' "$prefix/och"
+printf 'och-install: installed %s\n' "$prefix/open-code-here"
+
+# Install the config only if absent, so user edits are preserved.
+if [ -f "$config_file" ]; then
+	printf 'och-install: keeping existing %s\n' "$config_file"
+else
+	install -m 0644 "$repo_root/opencode.json" "$config_file"
+	printf 'och-install: installed %s\n' "$config_file"
+fi
+
+# Seed the optional secrets env file only if absent.
+if [ -f "$secrets_file" ]; then
+	printf 'och-install: keeping existing %s\n' "$secrets_file"
+elif [ -f "$repo_root/secrets.example.env" ]; then
+	umask 077
+	install -m 0600 "$repo_root/secrets.example.env" "$secrets_file"
+	printf 'och-install: created %s\n' "$secrets_file"
+fi
+
+printf '\nNext steps:\n'
+printf '  1. Add your provider/model:   och config\n'
+printf '  2. (optional) Put secret files in %s\n' "$keys_dir"
+printf '     and reference them from the config as {file:/run/och/keys/NAME}\n'
+
+# Ensure the prefix is on PATH.
+case ":$PATH:" in
+*":$prefix:"*)
+	on_path=1
+	;;
+*)
+	on_path=0
+	;;
+esac
+
+if [ "$on_path" -eq 0 ]; then
+	if [ "$modify_path" -eq 1 ]; then
+		rc=""
+		for candidate in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do
+			[ -f "$candidate" ] && rc="$candidate" && break
+		done
+		[ -n "$rc" ] || rc="$HOME/.profile"
+		if grep -qF "$PATH_MARKER_BEGIN" "$rc" 2>/dev/null; then
+			printf 'och-install: PATH entry already present in %s\n' "$rc"
+		else
+			{
+				printf '\n%s\n' "$PATH_MARKER_BEGIN"
+				printf 'export PATH="%s:$PATH"\n' "$prefix"
+				printf '%s\n' "$PATH_MARKER_END"
+			} >>"$rc"
+			printf 'och-install: added %s to PATH in %s (restart your shell)\n' "$prefix" "$rc"
+		fi
+	else
+		printf '\n'
+		printf '%s is not on your PATH. Add it with:\n' "$prefix"
+		printf '  export PATH="%s:$PATH"\n' "$prefix"
+		printf 'or re-run: och-install --modify-path\n'
+	fi
+fi
+
+if [ "$pull" -eq 1 ] && command -v docker >/dev/null 2>&1; then
+	printf 'och-install: pulling %s ...\n' "$IMAGE"
+	docker pull "$IMAGE" >/dev/null || printf 'och-install: warning: could not pull image; it will be pulled on first run\n'
+fi
+
+printf '\nDone. Try:  och --help\n'

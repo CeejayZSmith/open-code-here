@@ -1,0 +1,25 @@
+services:
+  opencode:
+    image: ghcr.io/anomalyco/opencode:latest
+    working_dir: /workspace/
+
+    volumes:
+      - type: bind
+        source: ./
+        target: /workspace/
+        read_only: false
+        bind:
+          create_host_path: false
+      - opencode-data:/root/.local/share/opencode
+      - opencode-config:/root/.config/opencode
+
+    environment:
+      DEEPINFRA_API_KEY: ${DEEPINFRA_API_KEY}
+
+    stdin_open: true
+    tty: true
+    restart: "no"
+
+volumes:
+  opencode-data:
+  opencode-config:

@@ -1,0 +1,238 @@
+#!/bin/sh
+# och - run opencode in a Docker container against a directory.
+#
+# Usage:
+#   och [options] [directory]
+#   och config [FILE]
+#   open-code-here [options] [directory]
+#
+# Options:
+#   -t, --template NAME   Access template (default: "full"). Use "unity" to
+#                         expose only Assets/, ProjectSettings/, Packages/.
+#   -c, --create          Create missing directories required by the template.
+#       --no-pull         Do not pull the image if it is missing.
+#   -h, --help            Show this help.
+#   -V, --version         Show version.
+#
+# Subcommands:
+#   config [FILE]         Open the och opencode config (or FILE) in $EDITOR.
+#
+# If no directory is given, the current directory is used.
+#
+# Configuration lives in ~/.config/och/:
+#   opencode.json         opencode config (edit with: och config)
+#   keys/                 per-provider secret files, mounted at /run/och/keys/
+#   secrets.env           optional env vars, mounted at /run/och/secrets.env
+#
+# Reference secrets from opencode.json with {file:/run/och/keys/NAME}; this
+# keeps them out of the environment and `docker inspect`.
+#
+# The wrapper runs the published opencode image and shares your host UID/GID so
+# files created in the container are owned by you, not root.
+
+set -eu
+
+VERSION="2.0.0"
+IMAGE="${OCH_IMAGE:-ghcr.io/anomalyco/opencode:latest}"
+DATA_VOLUME="${OCH_DATA_VOLUME:-opencode-data}"
+CONFIG_VOLUME="${OCH_CONFIG_VOLUME:-opencode-config}"
+CACHE_VOLUME="${OCH_CACHE_VOLUME:-opencode-cache}"
+STATE_VOLUME="${OCH_STATE_VOLUME:-opencode-state}"
+WORKDIR="/workspace"
+CONTAINER_HOME="/home/opencode"
+OCH_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/och"
+OCH_CONFIG_FILE="$OCH_CONFIG_DIR/opencode.json"
+OCH_KEYS_DIR="$OCH_CONFIG_DIR/keys"
+OCH_SECRETS_FILE="$OCH_CONFIG_DIR/secrets.env"
+
+usage() {
+	sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+die() {
+	printf 'och: %s\n' "$1" >&2
+	exit 1
+}
+
+need_docker() {
+	command -v docker >/dev/null 2>&1 || die "docker is not installed or not on PATH"
+	docker info >/dev/null 2>&1 || die "cannot reach the Docker daemon (is it running?)"
+}
+
+open_editor() {
+	file="$1"
+	editor="${VISUAL:-${EDITOR:-}}"
+	if [ -z "$editor" ]; then
+		if command -v nano >/dev/null 2>&1; then
+			editor=nano
+		elif command -v vi >/dev/null 2>&1; then
+			editor=vi
+		else
+			die "no editor found; set \$EDITOR"
+		fi
+	fi
+	mkdir -p "$(dirname "$file")"
+	[ -f "$file" ] || : >"$file"
+	# shellcheck disable=SC2086
+	$editor "$file"
+}
+
+# Handle the `config` subcommand before generic option parsing.
+if [ "${1:-}" = "config" ]; then
+	shift
+	[ "$#" -le 1 ] || die "config takes at most one FILE argument"
+	open_editor "${1:-$OCH_CONFIG_FILE}"
+	exit 0
+fi
+
+template="full"
+create=0
+pull=1
+
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	-V | --version)
+		printf 'och %s\n' "$VERSION"
+		exit 0
+		;;
+	-t | --template)
+		[ "$#" -ge 2 ] || die "option $1 requires an argument"
+		template="$2"
+		shift 2
+		;;
+	--template=*)
+		template="${1#*=}"
+		shift
+		;;
+	-c | --create)
+		create=1
+		shift
+		;;
+	--no-pull)
+		pull=0
+		shift
+		;;
+	--)
+		shift
+		break
+		;;
+	-*)
+		die "unknown option: $1 (try --help)"
+		;;
+	*)
+		break
+		;;
+	esac
+done
+
+if [ "$#" -gt 1 ]; then
+	die "too many arguments (try --help)"
+fi
+
+target="${1:-$PWD}"
+[ -d "$target" ] || die "not a directory: $target"
+target="$(cd "$target" && pwd)"
+
+case "$template" in
+full | unity) : ;;
+*) die "unknown template: $template (available: full, unity)" ;;
+esac
+
+need_docker
+
+if [ "$pull" -eq 1 ] && ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+	printf 'och: pulling %s ...\n' "$IMAGE" >&2
+	docker pull "$IMAGE" >/dev/null || die "failed to pull $IMAGE"
+fi
+
+uid="$(id -u)"
+gid="$(id -g)"
+
+# Determine the mounted (host) directories for the chosen template.
+mounts=""
+case "$template" in
+full)
+	mounts="$target:$WORKDIR"
+	;;
+unity)
+	for name in Assets ProjectSettings Packages; do
+		host_dir="$target/$name"
+		if [ ! -d "$host_dir" ]; then
+			if [ "$create" -eq 1 ]; then
+				mkdir -p "$host_dir"
+			else
+				printf 'och: skipping %s (missing; use --create to create it)\n' "$name" >&2
+				continue
+			fi
+		fi
+		mounts="$mounts
+$host_dir:$WORKDIR/$name"
+	done
+	;;
+esac
+
+# Ensure the persistent volumes are writable by the (non-root) container user.
+# Only chown when a sentinel is absent so subsequent runs are fast.
+sentinel="$CONTAINER_HOME/.och-owned-v2"
+if ! docker run --rm \
+	--user root \
+	-v "$DATA_VOLUME:$CONTAINER_HOME/.local/share/opencode" \
+	-v "$STATE_VOLUME:$CONTAINER_HOME/.local/state" \
+	-v "$CONFIG_VOLUME:$CONTAINER_HOME/.config/opencode" \
+	-v "$CACHE_VOLUME:$CONTAINER_HOME/.cache" \
+	--entrypoint sh "$IMAGE" -c "test -f '$sentinel'" >/dev/null 2>&1; then
+	docker run --rm \
+		--user root \
+		-v "$DATA_VOLUME:$CONTAINER_HOME/.local/share/opencode" \
+		-v "$STATE_VOLUME:$CONTAINER_HOME/.local/state" \
+		-v "$CONFIG_VOLUME:$CONTAINER_HOME/.config/opencode" \
+		-v "$CACHE_VOLUME:$CONTAINER_HOME/.cache" \
+		--entrypoint sh "$IMAGE" -c \
+		"mkdir -p '$CONTAINER_HOME/.local/state' && chown -R $uid:$gid '$CONTAINER_HOME/.local' '$CONTAINER_HOME/.config' '$CONTAINER_HOME/.cache' && touch '$sentinel'" \
+		>/dev/null 2>&1 || true
+fi
+
+set -- run --rm -it \
+	--user "$uid:$gid" \
+	-e "HOME=$CONTAINER_HOME" \
+	-w "$WORKDIR" \
+	-v "$DATA_VOLUME:$CONTAINER_HOME/.local/share/opencode" \
+	-v "$STATE_VOLUME:$CONTAINER_HOME/.local/state" \
+	-v "$CONFIG_VOLUME:$CONTAINER_HOME/.config/opencode" \
+	-v "$CACHE_VOLUME:$CONTAINER_HOME/.cache"
+
+# Mount the och config read-only where opencode reads it, if present. This sits
+# on top of the config volume so edits take effect on every run.
+if [ -f "$OCH_CONFIG_FILE" ]; then
+	set -- "$@" -v "$OCH_CONFIG_FILE:$CONTAINER_HOME/.config/opencode/opencode.json:ro"
+else
+	printf 'och: warning: no config at %s (run: och config)\n' "$OCH_CONFIG_FILE" >&2
+fi
+
+# Mount per-provider secret files read-only, if present.
+if [ -d "$OCH_KEYS_DIR" ]; then
+	set -- "$@" -v "$OCH_KEYS_DIR:/run/och/keys:ro"
+fi
+
+# Mount the optional secrets env file (for providers that read env vars).
+if [ -f "$OCH_SECRETS_FILE" ]; then
+	set -- "$@" --env-file "$OCH_SECRETS_FILE"
+fi
+
+# Add template mounts. Split on newlines so paths with spaces stay intact.
+old_ifs="$IFS"
+IFS='
+'
+for m in $mounts; do
+	[ -n "$m" ] || continue
+	set -- "$@" -v "$m"
+done
+IFS="$old_ifs"
+
+set -- "$@" "$IMAGE"
+
+exec docker "$@"

@@ -1,0 +1,4 @@
+{
+  "//": "Minimal opencode config. Copy to ~/.config/och/opencode.json and add your provider.",
+  "$schema": "https://opencode.ai/config.json"
+}
