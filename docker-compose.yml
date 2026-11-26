@@ -1,15 +1,22 @@
 services:
   opencode:
     image: ghcr.io/anomalyco/opencode:latest
-    working_dir: /workspace/
+    working_dir: /workspace/main
 
     volumes:
       - type: bind
         source: ./
-        target: /workspace/
+        target: /workspace/main
         read_only: false
         bind:
           create_host_path: false
+      # Extra directories, read-only. Uncomment and point at real paths.
+      # - type: bind
+      #   source: ../mylib
+      #   target: /workspace/external/mylib
+      #   read_only: true
+      #   bind:
+      #     create_host_path: false
       - opencode-data:/root/.local/share/opencode
       - opencode-config:/root/.config/opencode
 
