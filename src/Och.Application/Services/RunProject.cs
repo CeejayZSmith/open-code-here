@@ -113,7 +113,7 @@ public sealed class RunProject
         RunOptions options)
     {
         var seenTargets = new HashSet<string>();
-        foreach (var m in template.Mounts)
+        foreach (var m in template.Mounts ?? [])
         {
             var source = PathExpander.Expand(m.Source, projectDir, home);
             if (!seenTargets.Add(m.Target))
