@@ -99,8 +99,8 @@ public sealed class CliRunner
 
     private int ExecuteInstall(Command.Install ins)
     {
-        var install = new Install(_config);
-        var result = install.Execute();
+        var install = new Install(_config, _fs);
+        var result = install.Execute(ins.ModifyPath, ins.Prefix);
         if (result.IsFailure)
         {
             _err.WriteLine($"{Usage.ProgramName}: {result.Error}");
@@ -113,9 +113,9 @@ public sealed class CliRunner
         }
 
         _out.WriteLine("och: config seeded (existing files left untouched).");
-        if (ins.ModifyPath)
+        if (result.Value.PathRcUpdated is { } rc)
         {
-            _err.WriteLine("och: PATH modification is not implemented yet.");
+            _out.WriteLine($"och: added ~/.local/bin to PATH in {rc}");
         }
 
         return ExitCodes.Ok;
