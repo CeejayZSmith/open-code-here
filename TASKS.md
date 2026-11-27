@@ -69,7 +69,10 @@ etc. that live in the mounted tree. That can leak real secrets into the containe
       an overlay that hides them) rather than blocking entirely.
 - [ ] Remember read-only mounts still *expose* secrets (agent can read them) — the check must
       apply to read-only bind mounts too, not just writable ones.
-- [ ] Tests: detects `.env` in a mounted dir; errors without override; proceeds with override.
+- [ ] Exit code: a detected secret without an override is a **usage/refusal** condition, so use
+      exit code `2` (usage) — not `1` (generic). Confirm no override was supplied vs. the override
+      being supplied but declining the interactive prompt (declining = `1`, aborted).
+- [ ] Tests: detects `.env` in a mounted dir; errors without override (exit 2); proceeds with override.
 
 ## Housekeeping / known issues
 - [ ] Unity template: the Unity CLI installer already adds its own opencode skills to the
