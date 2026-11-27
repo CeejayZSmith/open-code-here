@@ -214,8 +214,9 @@ can add or edit them without rebuilding `och`.
 
 | Template | Image | Notes |
 |----------|-------|-------|
-| `full`   | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. |
-| `unity`  | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, and Unity CLI dependencies; persistent editor install + license + project `Library/`. |
+| `full`    | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. |
+| `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Mounts only `Assets`/`ProjectSettings`/`Packages`; `Library`/`Temp`/`Logs` stay in och. |
+| `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Whole project writable; NuGet + opencode state on volumes. Handy for working on .NET repos (including och itself). |
 
 ### Unity licensing
 
