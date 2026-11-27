@@ -79,6 +79,19 @@ public sealed class RunPipeline
             }
         }
 
+        // 3b. fix volume ownership once (Docker copies image content into new volumes as
+        // root, leaving dirs the run uid can't write). Gated by a sentinel per volume.
+        if (template.Volumes is { Count: > 0 } && !options.DryRun)
+        {
+            onProgress?.Invoke("fixing volume ownership");
+            // Build a throwaway spec with the image so the one-shots can run.
+            var probeSpec = _runProject.Assemble(template, state, options, image.Value);
+            if (probeSpec.IsSuccess)
+            {
+                await FixVolumeOwnershipAsync(template, probeSpec.Value, options, ct);
+            }
+        }
+
         outcome.Add("volumes", StepOutcome.Done());
 
         // 4. assemble the base run spec (reused by one-shot steps and the final run).
@@ -128,6 +141,39 @@ public sealed class RunPipeline
                 : StepOutcome.Failed($"opencode exited with code {run.Value}"));
 
         return outcome;
+    }
+
+    private async Task FixVolumeOwnershipAsync(
+        Template template,
+        ContainerRunSpec probeSpec,
+        RunOptions options,
+        CancellationToken ct)
+    {
+        foreach (var volume in template.Volumes ?? [])
+        {
+            var name = ProjectIdentity.VolumeName(template.Name ?? options.TemplateName, volume.Name);
+            var mount = new ContainerMount { VolumeName = name, Target = volume.Target };
+
+            // Root one-shot: fix ownership once, gated by a sentinel inside the volume.
+            var spec = probeSpec with
+            {
+                Uid = 0,
+                Gid = 0,
+                Interactive = false,
+                Mounts = [mount],
+                EnvFile = null,
+                Environment = null,
+                Command =
+                [
+                    "sh", "-c",
+                    $"if [ ! -f {volume.Target}/.och-owner-ok ]; then " +
+                    $"chown -R {options.Uid}:{options.Gid} {volume.Target} 2>/dev/null; " +
+                    $"touch {volume.Target}/.och-owner-ok; fi",
+                ],
+            };
+
+            await _runtime.RunOneShotAsync(spec, ct);
+        }
     }
 
     private async Task<StepOutcome> RunSetupStepsAsync(
