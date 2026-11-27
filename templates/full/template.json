@@ -1,0 +1,7 @@
+{
+  "name": "full",
+  "image": { "base": "ghcr.io/sst/opencode:latest" },
+  "mounts": [
+    { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
+  ]
+}

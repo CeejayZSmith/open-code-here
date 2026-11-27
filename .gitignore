@@ -20,3 +20,6 @@ keys/
 bin/
 obj/
 publish/
+
+# Local dev tooling
+tools/

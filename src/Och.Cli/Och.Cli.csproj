@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>och</AssemblyName>
+    <RootNamespace>Och.Cli</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Och.Application/Och.Application.csproj" />
+    <ProjectReference Include="../Och.Infrastructure/Och.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../templates/**/*" LinkBase="templates" />
+    <EmbeddedResource Include="../../secrets.example.env" Link="secrets.example.env" />
+  </ItemGroup>
+</Project>

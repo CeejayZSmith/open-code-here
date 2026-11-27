@@ -1,0 +1,62 @@
+# och — implementation tasks
+
+Derived from `PLAN.md`. Phases 0–2 are the first milestone (scaffold + end-to-end
+`--dry-run` without Docker). Docker work follows in Phase 4. Target framework: .NET 10.
+See `HANDOFF.md` for current progress.
+
+## Phase 0 — Scaffold  (DONE — written, unverified by build)
+- [x] T0.1 `Directory.Build.props` (nullable, LangVersion latest, TreatWarningsAsErrors in Release, InvariantGlobalization).
+- [x] T0.2 Solution + `src/Och.Cli` (Exe, PublishAot), `src/Och.Application`, `src/Och.Infrastructure`, `tests/Och.Tests`; refs per §9.2.
+- [~] T0.3 Pin SDK `10.0.100` (`global.json`); verify `dotnet build` + AOT `dotnet publish -r linux-x64`. **Verification pending — never compiled.**
+
+## Phase 1 — Application core (no I/O)
+- [ ] T1.1 `Result<T>` / `Outcome` types.
+- [ ] T1.2 Domain models: Template, ImageSpec, Mount, Volume, SetupStep, LicenseSpec, ProjectState, ContainerRunSpec, ImageBuildSpec.
+- [ ] T1.3 Abstractions: IContainerRuntime, IImageRegistry, IFileSystem, IConfigStore, IStateStore, IEditor, IProcessRunner, IClock.
+- [ ] T1.4 `RunProject` use case: template + state + flags -> ContainerRunSpec.
+- [ ] T1.5 Unit tests with fakes.
+
+## Phase 2 — CLI + dry-run (no Docker)
+- [ ] T2.1 argv parser -> command records.
+- [ ] T2.2 dispatch, exit-code mapping, help/version.
+- [ ] T2.3 fake runtime wiring; `--dry-run` argv golden test (`full`).
+- [ ] T2.4 arg validation -> exit 2.
+
+## Phase 3 — Infrastructure / Io
+- [ ] T3.1 XDG paths, atomic write, chmod, `~`/`${PROJECT}` expansion.
+- [ ] T3.2 JsonConfigStore + JsonStateStore with source-gen JSON.
+- [ ] T3.3 EditorLauncher.
+- [ ] T3.4 Embedded default templates + secrets.example.env.
+- [ ] T3.5 `och install` / `--modify-path`, seeding idempotency tests.
+
+## Phase 4 — Docker adapters
+- [ ] T4.1 ProcessRunner (argv lists only).
+- [ ] T4.2 DockerContainerRuntime (run/build/rm/volume, labels, uid/gid, env, mounts).
+- [ ] T4.3 DockerImageRegistry (pull vs build, recipe-hash tag, pinEnv, --no-pull).
+- [ ] T4.4 Golden argv tests for `full` and `unity`.
+
+## Phase 5 — Run pipeline
+- [ ] T5.1 Ordered pipeline steps with success/skip/failure.
+- [ ] T5.2 setup[] ifMissing gating in one-shot containers.
+- [ ] T5.3 Unity license step (warnings).
+- [ ] T5.4 Idempotency tests.
+
+## Phase 6 — Session resume
+- [ ] T6.1 Resume resolution (`--session` / `--new` / `lastSession`).
+- [ ] T6.2 Capture id via `opencode session list --max-count 1 --format json`; update state.
+- [ ] T6.3 Fallback to new session if stored id is gone.
+- [ ] T6.4 Tests + golden argv (resume vs fresh).
+
+## Phase 7 — Lifecycle commands
+- [ ] T7.1 `och uninstall` (label cleanup, --purge, --volumes, --yes, double-run safe).
+- [ ] T7.2 `och forget`.
+- [ ] T7.3 `och config [templates|NAME|FILE]`.
+- [ ] T7.4 Tests.
+
+## Phase 8 — Distribution
+- [ ] T8.1 scripts/bootstrap.sh.
+- [ ] T8.2 .github/workflows/release.yml (AOT linux-x64/arm64, sha256, release).
+
+## Phase 9 — Docs & final verify
+- [ ] T9.1 README.md.
+- [ ] T9.2 Final gate: dotnet test, AOT publish, dry-run for full+unity, uninstall twice.
