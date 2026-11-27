@@ -115,7 +115,14 @@ public interface IProcessRunner
     Task<Result<ProcessResult>> RunAsync(ProcessSpec spec, CancellationToken ct = default);
 }
 
-public sealed record ProcessSpec(string FileName, IReadOnlyList<string> Arguments);
+public sealed record ProcessSpec(string FileName, IReadOnlyList<string> Arguments)
+{
+    /// <summary>
+    /// When true, the process inherits och's stdin/stdout/stderr (needed for the opencode TUI
+    /// to drive the real terminal). Output is not captured.
+    /// </summary>
+    public bool Interactive { get; init; }
+}
 
 public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr)
 {
