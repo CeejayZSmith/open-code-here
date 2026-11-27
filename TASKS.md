@@ -39,6 +39,38 @@ Let people author their own templates alongside the built-ins.
 - [ ] Validate user template.json with a clear error on bad JSON / missing fields.
 - [ ] Docs: how to create, where they live, how they override built-ins.
 
+### T4 — Read-only "local repo" template
+A template that gives the agent the project directory (or arbitrary repo) **read-only**, for
+inspecting/reviewing a codebase without letting the agent modify it.
+
+- [ ] New built-in template (e.g. `readonly`) that bind-mounts `${PROJECT}` at `/workspace/main`
+      with `"readonly": true`.
+- [ ] Decide scope: whole project read-only vs. a named repo path the user points at.
+- [ ] Since the mount is read-only, opencode can't write state into it — ensure data/state
+      volumes (`~/.local`, `~/.local/share/opencode`, `~/.config/opencode`) still work.
+- [ ] Consider allowing `-d` externals in addition (still read-only).
+- [ ] Docs: when to use it (code review, exploration) and that edits will fail.
+
+### T5 — Refuse to expose `.env`-like secret files (with confirm/override)
+Both the unity template (now only `Assets`/`ProjectSettings`/`Packages`) and especially the
+`full`/`default` template (whole project) can hand the agent any `.env`, `*.env`, `secrets.*`
+etc. that live in the mounted tree. That can leak real secrets into the container/agent.
+
+- [ ] On run, scan the resolved mount sources for sensitive filenames:
+      `.env`, `.env.*`, `*.env`, `secrets.env`, `*.pem`, `*.key`, and anything in `.gitignore`
+      patterns like `keys/`. (Decide exact list; reuse `.gitignore` entries as a hint.)
+- [ ] If any are found in a **writable or readable** bind mount, **error out by default** with a
+      clear list of offending paths and how to proceed.
+- [ ] Override paths:
+      - `--allow-secrets` flag (or `--unsafe`), and/or
+      - an interactive confirmation prompt ("found N secret files the agent will be able to
+        read; continue? [y/N]").
+- [ ] Consider a `--exclude <glob>` / template `exclude[]` field to mask paths (e.g. mount with
+      an overlay that hides them) rather than blocking entirely.
+- [ ] Remember read-only mounts still *expose* secrets (agent can read them) — the check must
+      apply to read-only bind mounts too, not just writable ones.
+- [ ] Tests: detects `.env` in a mounted dir; errors without override; proceeds with override.
+
 ## Housekeeping / known issues
 - [ ] Unity template: the Unity CLI installer already adds its own opencode skills to the
       image, so no extra skills setup step is needed. If we ever re-add one, it must be
