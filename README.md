@@ -1,9 +1,9 @@
-# och
+# open-code-here
 
-> Run [opencode](https://opencode.ai) inside Docker against any project directory — with isolated, reproducible environments, reusable templates, and automatic session resume.
+> Easily run [opencode](https://opencode.ai) inside a docker container with a hosts project directory
 > One self-contained native binary. No .NET runtime required.
 
-`och` wraps opencode in a purpose-built container. Your project is mounted writable at
+`open-code-here`, or `och`, wraps opencode in a purpose-built container. Your project is mounted writable at
 `/workspace/main`; extra directories can be attached read-only; per-project *templates*
 provide the right image, skills, and setup steps (for example, a full Unity toolchain).
 State is kept per project, so re-running `och` picks up exactly where you left off.
