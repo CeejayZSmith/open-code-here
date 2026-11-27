@@ -7,14 +7,14 @@ See `HANDOFF.md` for current progress.
 ## Phase 0 — Scaffold  (DONE — written, unverified by build)
 - [x] T0.1 `Directory.Build.props` (nullable, LangVersion latest, TreatWarningsAsErrors in Release, InvariantGlobalization).
 - [x] T0.2 Solution + `src/Och.Cli` (Exe, PublishAot), `src/Och.Application`, `src/Och.Infrastructure`, `tests/Och.Tests`; refs per §9.2.
-- [~] T0.3 Pin SDK `10.0.100` (`global.json`); verify `dotnet build` + AOT `dotnet publish -r linux-x64`. **Verification pending — never compiled.**
+- [x] T0.3 Pin SDK `10.0.100` (`global.json`); `dotnet build och.sln` succeeds on SDK 10.0.404 (0 warnings). AOT publish verified in Phase 9.
 
-## Phase 1 — Application core (no I/O)
-- [ ] T1.1 `Result<T>` / `Outcome` types.
-- [ ] T1.2 Domain models: Template, ImageSpec, Mount, Volume, SetupStep, LicenseSpec, ProjectState, ContainerRunSpec, ImageBuildSpec.
-- [ ] T1.3 Abstractions: IContainerRuntime, IImageRegistry, IFileSystem, IConfigStore, IStateStore, IEditor, IProcessRunner, IClock.
-- [ ] T1.4 `RunProject` use case: template + state + flags -> ContainerRunSpec.
-- [ ] T1.5 Unit tests with fakes.
+## Phase 1 — Application core (no I/O)  (DONE)
+- [x] T1.1 `Result<T>` / `Outcome` types (`Results/Result.cs`, `Results/StepOutcome.cs`).
+- [x] T1.2 Domain models: Template, ImageSpec, Mount, Volume, SetupStep, LicenseSpec, ProjectState, ContainerRunSpec, ImageBuildSpec.
+- [x] T1.3 Abstractions: IContainerRuntime, IImageRegistry, IFileSystem, IConfigStore, IStateStore, IEditor, IProcessRunner, IClock.
+- [x] T1.4 `RunProject` use case (+ `RunPipeline` step orchestration, `SessionResolver`, `ProjectIdentity`).
+- [x] T1.5 Unit tests with fakes (16 passing).
 
 ## Phase 2 — CLI + dry-run (no Docker)
 - [ ] T2.1 argv parser -> command records.
