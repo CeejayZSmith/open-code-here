@@ -226,7 +226,25 @@ public sealed class CliRunner
         public Result<Unit> OpenDirectory(string path) => Result<Unit>.Ok(default);
     }
 
-    private void PersistState(string projectDir, Command.Run run, ProjectState? existing)
+    private string? CaptureSession(ContainerRunSpec? runSpec, IContainerRuntime runtime)
+    {
+        if (runSpec is null)
+        {
+            return null;
+        }
+
+        var capture = new Och.Application.Sessions.SessionCapture(runtime);
+        var result = capture.CaptureAsync(runSpec).GetAwaiter().GetResult();
+        if (result.IsFailure || result.Value is null)
+        {
+            _err.WriteLine("  session: could not record last session id (next run starts fresh)");
+            return null;
+        }
+
+        return result.Value;
+    }
+
+    private void PersistState(string projectDir, Command.Run run, ProjectState? existing, string? capturedSession)
     {
         var now = _clock.UtcNow;
         var externals = run.ExtraDirectories.Count > 0
@@ -247,7 +265,7 @@ public sealed class CliRunner
             ProjectDir = projectDir,
             Externals = externals,
             ContainerName = ProjectIdentity.ContainerName(projectDir),
-            LastSession = existing?.LastSession,
+            LastSession = capturedSession ?? existing?.LastSession,
             CreatedAt = existing?.CreatedAt ?? now,
             UpdatedAt = now,
         };
@@ -312,7 +330,8 @@ public sealed class CliRunner
         }
         else if (outcome.IsSuccess)
         {
-            PersistState(projectDir, run, state);
+            var capturedSession = CaptureSession(outcome.RunSpec, runtime);
+            PersistState(projectDir, run, state, capturedSession);
         }
 
         if (!outcome.IsSuccess)

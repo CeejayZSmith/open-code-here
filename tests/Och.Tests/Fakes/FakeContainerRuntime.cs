@@ -12,6 +12,9 @@ public sealed class FakeContainerRuntime : IContainerRuntime
     public ContainerRunSpec? FinalRun { get; private set; }
     public List<string> Volumes { get; } = new();
 
+    /// <summary>Output returned by CaptureAsync (e.g. opencode session-list JSON).</summary>
+    public string? CaptureOutput { get; set; }
+
     /// <summary>Called for each one-shot; return the exit code to script behavior.</summary>
     public Func<ContainerRunSpec, int> OneShotExit { get; set; } = _ => 0;
 
@@ -28,7 +31,7 @@ public sealed class FakeContainerRuntime : IContainerRuntime
     }
 
     public Task<Result<string>> CaptureAsync(ContainerRunSpec spec, CancellationToken ct = default) =>
-        Task.FromResult(Result<string>.Ok(string.Empty));
+        Task.FromResult(Result<string>.Ok(CaptureOutput ?? string.Empty));
 
     public Task<Result<Unit>> EnsureVolumeAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken ct = default)
     {
