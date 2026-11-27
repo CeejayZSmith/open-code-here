@@ -253,10 +253,26 @@ safe: the second run reports "nothing to remove" and exits `0`.
 
 ## Development
 
+### Local build & install (fast loop)
+
+```sh
+scripts/dev-install.sh          # build + install to ~/.local/bin (fast, JIT)
+scripts/dev-install.sh --aot    # NativeAOT single binary (slower, release-like)
+scripts/dev-install.sh --run    # build, install, and print `och version`
+```
+
+Re-run after code changes to refresh the installed `och`. Override the target with
+`PREFIX=/some/dir scripts/dev-install.sh`. If `~/.local/bin` isn't on your PATH, the
+script prints the line to add.
+
+### Manual commands
+
 ```sh
 dotnet build och.sln                                   # build
 dotnet test och.sln                                    # unit tests (no Docker)
 OCH_TEST_DOCKER=1 dotnet test och.sln                  # + real-Docker integration tests
+dotnet run --project src/Och.Cli -- --help             # run from source
+dotnet run --project src/Och.Cli -- ~/proj --dry-run   # print the docker command
 dotnet publish src/Och.Cli -r linux-x64 -c Release     # AOT binary
 ```
 
