@@ -19,8 +19,14 @@ binary. **Full spec is `PLAN.md` — read all of it before coding.**
 - **Phase 2 (CLI + dry-run) DONE** — hand-rolled parser, dispatch, exit codes, help/version,
   and `och --dry-run` prints the resolved `docker run` argv. 38 tests green.
   `PhysicalFileSystem`/`JsonConfigStore`/`JsonStateStore` were pulled forward from Phase 3.
-- Next: **Phase 3** (finish seeding, editor launcher, install), then **Phase 4** (real Docker).
-- Task breakdown lives in `TASKS.md` (in the repo, so it persists).
+- **Phase 3 (Infrastructure/Io) DONE** — seeding, editor, install/uninstall/config/forget, `--modify-path`.
+- **Phase 4 (Docker adapters) DONE** — real `docker` runtime + image registry; integration tests pass.
+- **Phase 5 (Run pipeline) DONE** — ordered steps, setup `ifMissing` gating, license warnings.
+- **Phase 6 (Session resume) DONE** — capture/persist `lastSession`, resume on next run.
+- **Phase 7 (Lifecycle) DONE** — uninstall confirm/binary removal, config, forget.
+- **Phase 8 (Distribution) DONE** — `scripts/bootstrap.sh`, AOT verified; no CI workflow (per request).
+- **Phase 9 (Docs + final verify) DONE** — README; 78 tests pass; AOT + dry-runs verified.
+- **All phases complete.** See `TASKS.md` for the checklist.
 
 ### What exists on disk (Phase 0)
 

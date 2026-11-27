@@ -47,6 +47,10 @@ public sealed class DryRunContainerRuntime : IContainerRuntime
 /// <summary>Dry-run image registry: resolves the tag without Docker.</summary>
 public sealed class DryRunImageRegistry : IImageRegistry
 {
+    private readonly IFileSystem? _fs;
+
+    public DryRunImageRegistry(IFileSystem? fs = null) => _fs = fs;
+
     public Task<Result<string>> EnsureImageAsync(Template templateSpec, bool allowPull, CancellationToken ct = default)
     {
         var pinned = templateSpec.Image.PinEnv is { } env
@@ -59,6 +63,16 @@ public sealed class DryRunImageRegistry : IImageRegistry
 
         // With a Dockerfile (build-on-demand) the image is built and tagged by och;
         // otherwise the base image is used as-is (pulled).
+        if (_fs is not null && templateSpec.Image.BuildOnDemand && templateSpec.FolderPath is { } folder)
+        {
+            var dockerfile = Path.Combine(folder, templateSpec.Image.Dockerfile);
+            if (_fs.FileExists(dockerfile))
+            {
+                return Task.FromResult(Result<string>.Ok(
+                    ProjectIdentity.RecipeTag(templateSpec, dockerfile, _fs.ReadAllText(dockerfile))));
+            }
+        }
+
         var image = !string.IsNullOrWhiteSpace(templateSpec.Image.Base)
             ? templateSpec.Image.Base!
             : ProjectIdentity.ImageTag(templateSpec);

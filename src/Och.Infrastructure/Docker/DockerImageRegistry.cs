@@ -1,8 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using Och.Application.Abstractions;
 using Och.Application.Models;
 using Och.Application.Results;
+using Och.Application.Templates;
 
 namespace Och.Infrastructure.Docker;
 
@@ -132,15 +131,6 @@ public sealed class DockerImageRegistry : IImageRegistry
     }
 
     /// <summary>Tag derived from a hash of the template folder's Dockerfile + base image.</summary>
-    public string BuildTag(Template template, string folder, string dockerfile)
-    {
-        var sb = new StringBuilder();
-        sb.Append("base:").Append(template.Image.Base ?? string.Empty).Append('\n');
-        sb.Append("dockerfile:").Append(Path.GetFileName(dockerfile)).Append('\n');
-        sb.Append(_fs.ReadAllText(dockerfile));
-
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..12].ToLowerInvariant();
-        var name = (template.Name ?? "template").ToLowerInvariant();
-        return $"och-{name}:{hash}";
-    }
+    public string BuildTag(Template template, string folder, string dockerfile) =>
+        ProjectIdentity.RecipeTag(template, dockerfile, _fs.ReadAllText(dockerfile));
 }

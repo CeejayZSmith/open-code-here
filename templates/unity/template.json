@@ -5,5 +5,35 @@
     "buildOnDemand": true,
     "dockerfile": "Dockerfile",
     "pinEnv": "OCH_UNITY_IMAGE"
+  },
+  "mounts": [
+    { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
+  ],
+  "volumes": [
+    { "name": "unity-home", "target": "/home/opencode/.local" },
+    { "name": "unity-project", "target": "/workspace/main/Library" }
+  ],
+  "env": [
+    "UNITY_SERIAL",
+    "UNITY_EMAIL",
+    "UNITY_PASSWORD",
+    "UNITY_SERVICE_ACCOUNT_ID",
+    "UNITY_SERVICE_ACCOUNT_SECRET"
+  ],
+  "setup": [
+    {
+      "ifMissing": "command -v unity",
+      "run": "curl -fsSL https://unity.com/install.sh | bash",
+      "env": { "UNITY_CLI_SKIP_SETUP": "1" }
+    },
+    {
+      "ifMissing": "test -d $HOME/.config/opencode/skills/unity",
+      "run": "npx -y skills add Unity-Technologies/skills -a opencode -g"
+    }
+  ],
+  "license": {
+    "mode": "personal",
+    "check": "test -s $HOME/.local/share/unity3d/Unity/Unity_lic.ulf",
+    "activate": "unity license activate --personal --accept-eula"
   }
 }

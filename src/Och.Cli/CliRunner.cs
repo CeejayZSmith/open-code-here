@@ -341,7 +341,7 @@ public sealed class CliRunner
         };
 
         var runtime = run.DryRun || _runtime is null ? new DryRunContainerRuntime() : _runtime;
-        var images = run.DryRun || _images is null ? new DryRunImageRegistry() : _images;
+        var images = run.DryRun || _images is null ? new DryRunImageRegistry(_fs) : _images;
         var runProject = new RunProject(_fs, _config);
         var pipeline = new RunPipeline(runtime, images, _fs, runProject);
 
