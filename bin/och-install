@@ -16,7 +16,7 @@
 
 set -eu
 
-VERSION="2.1.0"
+VERSION="2.4.0"
 IMAGE="${OCH_IMAGE:-ghcr.io/anomalyco/opencode:latest}"
 
 prefix="${OCH_PREFIX:-$HOME/.local/bin}"

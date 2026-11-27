@@ -1,0 +1,56 @@
+# Dockerfile.unity - an opencode image with the Unity CLI toolchain.
+#
+# `och --template unity` builds an equivalent image automatically on first run
+# (bin/och embeds a copy of this file - keep them in sync). Use this file when
+# you'd rather build/push the image yourself:
+#
+#   docker build -f Dockerfile.unity -t och-unity:latest .
+#   OCH_IMAGE=och-unity:latest och --template unity ~/game
+#
+# The published opencode image is Alpine (musl), but the Unity CLI needs
+# glibc >= 2.34, so this rebases onto Ubuntu and installs the glibc build of
+# opencode instead of copying the musl one.
+
+ARG BASE_IMAGE=ubuntu:24.04
+
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends \
+		ca-certificates curl tar xz-utils unzip git git-lfs \
+		libc-bin coreutils findutils \
+		libglu1-mesa libglib2.0-0t64 libx11-6 libxext6 libxrandr2 \
+		libxrender1 libxi6 libxtst6 libxcursor1 libxinerama1 \
+		libnss3 libxss1 libasound2t64 \
+		locales tzdata \
+	&& rm -rf /var/lib/apt/lists/* \
+	&& git lfs install --system || true
+
+# Install opencode from the official installer. On a glibc base it fetches the
+# glibc build (not the musl one the Alpine-based published image ships), which
+# is required because this image also runs the glibc-only Unity CLI.
+RUN curl -fsSL https://opencode.ai/install | bash \
+	&& install -m 755 "$HOME/.opencode/bin/opencode" /usr/local/bin/opencode \
+	&& ln -sf opencode /usr/local/bin/opencode2 \
+	&& opencode --version
+
+# The och wrapper runs the container as the invoking host UID/GID (not this
+# image's uid 1000), so the home tree must be writable by any UID. Pre-create
+# every path the wrapper mounts a volume on and widen permissions, so a freshly
+# created named volume inherits writable perms instead of root-owned 0755.
+RUN useradd -m -d /home/opencode -s /bin/bash opencode \
+	&& mkdir -p \
+		/home/opencode/.local/bin \
+		/home/opencode/.local/share/opencode \
+		/home/opencode/.local/share/unity3d \
+		/home/opencode/.local/state \
+		/home/opencode/.config/opencode \
+		/home/opencode/.config/unity3d \
+		/home/opencode/.cache/unity3d \
+	&& chmod -R 0777 /home/opencode
+
+WORKDIR /home/opencode
+
+ENTRYPOINT ["opencode"]

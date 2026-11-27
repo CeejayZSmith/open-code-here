@@ -4,7 +4,8 @@
 # Usage: och-uninstall [--yes] [--volumes] [--prefix DIR]
 #
 #   --yes       Do not prompt before deleting config and secrets.
-#   --volumes   Also remove the Docker volumes holding session data/config.
+#   --volumes   Also remove the Docker volumes holding session data/config,
+#               including the Unity template volumes, and the built Unity image.
 #   --prefix    Where the commands were installed (default: ~/.local/bin).
 
 set -eu
@@ -15,6 +16,10 @@ data_volume="${OCH_DATA_VOLUME:-opencode-data}"
 config_volume="${OCH_CONFIG_VOLUME:-opencode-config}"
 cache_volume="${OCH_CACHE_VOLUME:-opencode-cache}"
 state_volume="${OCH_STATE_VOLUME:-opencode-state}"
+unity_home_volume="${OCH_UNITY_HOME_VOLUME:-opencode-unity}"
+unity_project_volume="${OCH_UNITY_PROJECT_VOLUME:-opencode-unity-project}"
+unity_repo="${OCH_UNITY_IMAGE:-och-unity}"
+unity_image="${OCH_UNITY_IMAGE:-}"
 
 assume_yes=0
 remove_volumes=0
@@ -94,10 +99,14 @@ if [ -d "$config_dir" ]; then
 fi
 
 if [ "$remove_volumes" -eq 1 ] && command -v docker >/dev/null 2>&1; then
-	docker volume rm "$data_volume" "$config_volume" "$cache_volume" "$state_volume" >/dev/null 2>&1 || true
-	printf 'och-uninstall: removed docker volumes %s %s %s %s\n' "$data_volume" "$config_volume" "$cache_volume" "$state_volume"
+	docker volume rm "$data_volume" "$config_volume" "$cache_volume" "$state_volume" "$unity_home_volume" "$unity_project_volume" >/dev/null 2>&1 || true
+	# Remove every built/hashed Unity image under the repo, plus a pinned one.
+	docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -E "^${unity_repo}:" | xargs -r docker image rm >/dev/null 2>&1 || true
+	[ "$unity_image" != "$unity_repo" ] && docker image rm "$unity_image" >/dev/null 2>&1 || true
+	printf 'och-uninstall: removed docker volumes %s %s %s %s %s %s\n' "$data_volume" "$config_volume" "$cache_volume" "$state_volume" "$unity_home_volume" "$unity_project_volume"
+	printf 'och-uninstall: removed docker image(s) %s\n' "$unity_repo"
 else
-	printf 'och-uninstall: kept docker volumes (%s %s %s %s); pass --volumes to remove\n' "$data_volume" "$config_volume" "$cache_volume" "$state_volume"
+	printf 'och-uninstall: kept docker volumes (%s %s %s %s %s %s); pass --volumes to remove\n' "$data_volume" "$config_volume" "$cache_volume" "$state_volume" "$unity_home_volume" "$unity_project_volume"
 fi
 
 printf 'och-uninstall: done\n'
