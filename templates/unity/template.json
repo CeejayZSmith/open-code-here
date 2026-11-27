@@ -7,11 +7,13 @@
     "pinEnv": "OCH_UNITY_IMAGE"
   },
   "mounts": [
-    { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
+    { "source": "${PROJECT}/Assets",          "target": "/workspace/main/Assets",          "readonly": false, "create": true },
+    { "source": "${PROJECT}/ProjectSettings", "target": "/workspace/main/ProjectSettings", "readonly": false, "create": true },
+    { "source": "${PROJECT}/Packages",        "target": "/workspace/main/Packages",        "readonly": false, "create": true }
   ],
   "volumes": [
     { "name": "unity-home", "target": "/home/opencode/.local" },
-    { "name": "unity-project", "target": "/workspace/main/Library" }
+    { "name": "unity-main", "target": "/workspace/main" }
   ],
   "env": [
     "UNITY_SERIAL",

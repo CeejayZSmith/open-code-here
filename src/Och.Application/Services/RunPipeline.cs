@@ -104,6 +104,16 @@ public sealed class RunPipeline
         var baseSpec = specResult.Value;
         outcome.RunSpec = baseSpec;
 
+        // 4b. create any host mount sources the template asked to create (Assets, etc.),
+        // so Docker doesn't create them root-owned.
+        foreach (var mount in baseSpec.Mounts)
+        {
+            if (mount.Create && mount.Source is { } src && !_fs.DirectoryExists(src))
+            {
+                _fs.EnsureDirectory(src);
+            }
+        }
+
         // 5. setup hooks
         var setup = await RunSetupStepsAsync(template, baseSpec, onProgress, ct);
         outcome.Add("setup", setup);
