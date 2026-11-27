@@ -13,6 +13,8 @@ This is a new project. Nothing from any previous implementation is carried over.
 
 - `och [DIR]` — defaults to `$PWD`. Mounts it **writable** at `/workspace/main` and
   runs opencode there, as the invoking user's UID/GID so files aren't root-owned.
+  In a project with prior state, it **resumes the last session by default**
+  (`och --new` for a fresh one).
 - `och DIR -d DIR2 [-d DIR3 ...]` — extra directories mounted **read-only** at
   `/workspace/external/NAME`.
 - `och --template NAME DIR` — instantiate a template folder from
@@ -32,6 +34,9 @@ Non-goals (for now): Windows/macOS; non-Docker runtimes; a plugin system; a web 
 - **Language:** C# on **.NET 8+**, published with `PublishAot=true` → one
   self-contained native binary (users need no .NET runtime; only the build host
   needs the SDK).
+- **Structure:** a solution of three projects — `Och.Cli` (presentation + composition),
+  `Och.Application` (domain/use cases + abstractions), `Och.Infrastructure` (Docker,
+  filesystem, process adapters) — plus `Och.Tests`. See §9.
 - **JSON:** `System.Text.Json` with a source-generated `JsonSerializerContext`
   (AOT/trim-safe, no reflection).
 - **Docker interaction:** shell out to the `docker` CLI via `System.Diagnostics.Process`.
@@ -188,7 +193,9 @@ the same directory reuses the original template and read-only externals:
     { "source": "/abs/other", "target": "/workspace/external/other", "readonly": true }
   ],
   "containerName": "och-<hash>",
-  "createdAt": "2026-01-01T00:00:00Z"
+  "lastSession": "ses_abc123",   // opencode session id to resume; null if none yet
+  "createdAt": "2026-01-01T00:00:00Z",
+  "updatedAt": "2026-01-01T00:10:00Z"
 }
 ```
 
@@ -197,8 +204,13 @@ Behavior:
 - Present → **reuse** stored template + externals (read-only flags preserved).
 - Flags on a later run (`-d`, `--template`) **override** and rewrite state, printing a
   one-line notice.
-- `och --fresh` ignores existing state and rewrites it.
-- `och forget` deletes `.och/`.
+- **Resume by default:** when a project already has `.och/state.json` with a
+  `lastSession`, `och` resumes that opencode session instead of starting a new one
+  (see §7). `och --new` starts a fresh session; `och --fresh` ignores/rewrites state
+  entirely (which also clears `lastSession`).
+- `och` updates `lastSession`/`updatedAt` when the session ends so the next run in the
+  same directory resumes it.
+- `och forget` deletes `.och/` (and thereby the resume pointer).
 
 ---
 
@@ -218,12 +230,14 @@ Everything is safe to run twice:
 ## 7. Commands
 
 ```
-och [DIR]                    # run (cwd if omitted)
+och [DIR]                    # run (cwd if omitted); resumes last session if present
+och --new                    # start a new session (ignore lastSession)
+och --session ID             # resume a specific opencode session ID
 och DIR -d DIR2 [-d DIR3]    # extra read-only dirs
 och --template NAME DIR      # use a template
 och -c, --create             # create missing template dirs
 och --no-pull                # don't pull the image if missing
-och --fresh                  # ignore .och state and rewrite it
+och --fresh                  # ignore .och state and rewrite it (clears resume pointer)
 och config [templates|NAME|FILE]   # edit config / a template folder / a file
 och forget                   # delete .och/ in this project
 och install [--modify-path]  # seed config/templates + place binary
@@ -231,6 +245,25 @@ och uninstall [--yes] [--volumes] [--purge]
 och version
 och help
 ```
+
+### Session resume
+
+- Default in an existing project: if `.och/state.json` has a `lastSession`, `och`
+  resumes that session by launching opencode with `--session <id>` instead of a bare
+  launch.
+- First run (no state, or no `lastSession`): start a new session, then record its id.
+- Capturing the id: the interactive TUI has no "print id on exit", so `och` records the
+  id with `opencode session list --max-count 1 --format json` (the most recent session
+  for the project) after the run. For `opencode run`/`mini` invocations, the id is
+  taken from the command output/`--format json`.
+- `och --new` starts a fresh session even if a pointer exists.
+- `och --session ID` resumes the given session explicitly.
+- If the stored session id no longer exists (e.g. the opencode data volume was wiped),
+  `och` warns and starts a new session instead of failing.
+- Session data lives in the opencode data volume (`/home/opencode/.local/share/opencode`),
+  so it persists across runs; the pointer in `.och/state.json` ties the project to the
+  last session. (`opencode run --continue` / `mini --continue` continue the latest
+  session, which `och` can also use as a fallback when the id lookup is unavailable.)
 
 ### `och install`
 
@@ -289,8 +322,15 @@ docker run --rm -it \
   <template volumes>                  # e.g. unity home + Library
   -e <forwarded env vars>             # template.env, when set
   <image>
+  # session selection appended to the opencode command:
+  #   default + lastSession present -> opencode --session <id>
+  #   --new                         -> opencode            (fresh session)
+  #   --session <id>                -> opencode --session <id>
 ```
 
+- **Session selection:** resolve the resume target from `.och/state.json` + flags
+  (`--new`, `--session`) and append the appropriate `--session <id>` (or none) to the
+  opencode invocation. After the run, update `lastSession`/`updatedAt` in state.
 - `setup[]` and the license step run as short-lived one-shot containers with the same
   labels, volumes, and env, so installed tools/skills/licenses persist.
 - Image acquisition:
@@ -308,57 +348,169 @@ docker run --rm -it \
 
 ---
 
-## 9. Project layout (new)
+## 9. Architecture
+
+The code is split into **three projects in one solution** so the CLI/parsing, the
+application logic, and the concrete implementations stay independent and testable.
+Dependencies point **inward only**: `Cli → Application ← Infrastructure`, and the
+`Application` project never references Docker, the filesystem, or `System.Diagnostics`
+directly.
+
+### 9.1 Projects & responsibilities
 
 ```
-src/och/
-  och.csproj                 # net8.0, PublishAot, JsonSerializerContext, InvariantGlobalization
-  Program.cs                 # dispatch
-  Cli/Args.cs                # argument parsing
-  Config/Paths.cs            # XDG paths, seeding, editor launch
-  Templates/Template.cs      # folder discovery + model + loader + ${PROJECT}/~ expansion
-  Templates/State.cs         # .och/state.json read/write
-  Docker/Runner.cs           # docker args, run, labels, uid/gid, volumes, env
-  Docker/Image.cs            # pull / build-on-demand / recipe-hash tag / pinEnv
-  Commands/{Run,Install,Uninstall,Forget,Config,Version}.cs
-templates/
-  full/
-    template.json
-  unity/
-    template.json
-    Dockerfile
-scripts/
-  bootstrap.sh               # curl|sh: download release binary, verify sha256, run install
+src/
+  Och.Cli/                       # presentation + composition root
+    och.csproj                   # <OutputType>Exe</OutputType>, PublishAot, references the others
+    Program.cs                   # entry point, DI container, wiring, top-level error handling
+    Parsing/CommandLine.cs       # argv -> Command record (System.CommandLine or hand-rolled)
+    Parsing/Commands.cs          # RunCommand, InstallCommand, UninstallCommand, ConfigCommand, ...
+    Help/Usage.cs                # --help / --version text
+    ExitCodes.cs                 # maps domain outcomes -> process exit codes
+
+  Och.Application/              # domain + use cases; no I/O frameworks
+    Och.Application.csproj       # classlib
+    Models/                      # Template, Mount, Volume, SetupStep, LicenseSpec, ProjectState
+    Abstractions/                # interfaces the infra implements:
+                                 #   IContainerRuntime, IImageRegistry, IFileSystem,
+                                 #   IConfigStore, IStateStore, IEditor, IProcessRunner, IClock
+    Services/                    # use cases, pure orchestration over abstractions:
+                                 #   RunProject, Install, Uninstall, Forget, EditConfig
+    Sessions/                    # resume resolution logic (--session/--new/lastSession)
+    Templates/                   # template parsing (JSON model) + ${PROJECT}/~ expansion
+                                 #   + image-tag recipe hashing
+    Results/                     # Result<T>/Outcome types (no exceptions for control flow)
+
+  Och.Infrastructure/           # concrete adapters implementing Application abstractions
+    Och.Infrastructure.csproj    # classlib
+    Docker/DockerContainerRuntime.cs   # docker run/build/rm/volume, labels, uid/gid
+    Docker/DockerImageRegistry.cs      # pull, build-on-demand, pinEnv
+    Io/PhysicalFileSystem.cs           # XDG paths, atomic writes, chmod
+    Io/JsonConfigStore.cs              # ~/.config/och seeding/reading
+    Io/JsonStateStore.cs               # .och/state.json read/write
+    Io/EditorLauncher.cs               # $VISUAL/$EDITOR
+    Process/ProcessRunner.cs           # wrapper over System.Diagnostics.Process
+    Seeding/CopiedResources.cs         # embedded default templates/config
+  Och.Tests/                    # xUnit unit tests (Application with fakes) + a few integration
+templates/                      # shipped defaults (embedded into Cli via resources)
+  full/template.json
+  unity/{template.json,Dockerfile}
+scripts/bootstrap.sh            # curl|sh: download AOT binary, verify sha256, run install
 secrets.example.env
 README.md
-.github/workflows/release.yml  # build AOT (linux-x64/arm64), publish release + bootstrap
+.github/workflows/release.yml   # build AOT (linux-x64/arm64), publish release + bootstrap
 ```
 
+### 9.2 Dependency rule & why
+
+- `Och.Application` holds **all decisions** and depends only on its own abstractions.
+  It is where the resume rules, template resolution, idempotency checks, and Docker
+  argument *intent* live.
+- `Och.Infrastructure` implements those abstractions against Docker/filesystem/process.
+  Swapping Docker for Podman later, or the filesystem for a test double, means a new
+  adapter — no change to use cases.
+- `Och.Cli` only parses argv, wires the concrete implementations into the use cases,
+  and maps results to exit codes/console output. It is the single composition root.
+- Net effect: **unit-test the whole product without Docker** by substituting the
+  abstractions; integration tests hit real Docker only where needed.
+
+### 9.3 Key abstractions (Application)
+
+- `IContainerRuntime` — `Run(spec)`, `Build(spec)`, `Remove(filter)`, `ListManaged()`,
+  `EnsureVolume(name, target)`; returns structured results, not exit codes.
+- `IImageRegistry` — `EnsureImage(templateImage)` (pull vs build-on-demand vs pin),
+  `Pull`, `Build(context, dockerfile, buildArg, label)`.
+- `IFileSystem` — path/exists/read/write, atomic write (temp+rename), mode bits,
+  expand `~`, resolve `${PROJECT}`.
+- `IConfigStore` / `IStateStore` — load/save `opencode.json`, templates, `.och/state.json`.
+- `IEditor`, `IProcessRunner`, `IClock` — for `och config`, subprocess calls, timestamps.
+
+The command specs (`ContainerRunSpec`, `ImageBuildSpec`, …) are plain records in
+`Application`, so infra adapters translate them into `docker` arguments.
+
 ---
 
-## 10. Implementation order
+## 10. Coding best practices
 
-1. Scaffold `src/och` (AOT csproj + source-gen JSON context).
-2. Paths + seeding (`och install` logic) with default template folders baked in as
-   embedded resources and written to `~/.config/och/templates/` on install.
-3. Arg parser + dispatch + `help`/`version`.
-4. Template loader + `${PROJECT}`/`~` expansion; `.och/state.json` read/write
-   (reuse / override / `--fresh`).
-5. Docker runner (args, labels, UID/GID, volumes, env, config/keys mounts).
-6. Image acquisition (pull vs on-demand build, recipe-hash tag, `pinEnv`).
-7. Run pipeline: setup hooks + Unity license step with `ifMissing` gating.
+**Structure & correctness**
+- Treat `Application` as the core: no `docker`, no `File.*`, no `Process.*` there — only
+  abstractions. Enforce with a project reference check (no transitive infra reference).
+- Prefer **`Result<TOutcome>` over exceptions** for expected failures (missing key, bad
+  template, no docker); reserve exceptions for programmer errors. Map results to exit
+  codes in `Cli`.
+- Make the run pipeline a set of **small, ordered, idempotent steps** (resolve state →
+  load template → ensure image → ensure volumes → setup hooks → license → run). Each
+  step reports success/skip/failure; a failure stops the pipeline with a clear message.
+- Keep **all subprocess argv construction in one place** (adapters) and pass args as
+  argument lists, never shell strings — avoids quoting/injection bugs.
+
+**AOT / JSON**
+- Use a source-generated `JsonSerializerContext`; no reflection-based serialization.
+- Enable `InvariantGlobalization`, trim-safe patterns, and `<TreatWarningsAsErrors>` in
+  Release; run `dotnet publish -r linux-x64 -c Release` in CI to catch AOT breaks early.
+- Parse templates with `JsonSerializer` into immutable records; keep unknown fields
+  ignored (`JsonUnmappedMemberHandling.Skip`) for forward compatibility.
+
+**CLI/UX**
+- Deterministic exit codes (e.g. 0 ok, 1 generic, 2 usage, 3 missing dependency) and
+  messages to `stderr`; data to `stdout`.
+- `--help`/`--version` on every command; validate args in `Cli` before invoking use cases.
+- A `--dry-run` that prints the resolved docker commands (great for tests and debugging).
+- Idempotency everywhere; never destructive without `--yes` or a prompt.
+
+**Testing**
+- Unit tests over `Application` with fake abstractions (no Docker): template resolution,
+  state reuse, resume selection, uninstall filters, idempotent setup gating.
+- A thin integration suite (opt-in, tagged) that runs real `docker` against a tiny image.
+- Golden tests for generated docker argv (`--dry-run` output snapshots).
+
+**Security**
+- Secrets never in argv/`docker inspect` where avoidable; prefer `{file:}`/env from a
+  key file; keep `~/.config/och/keys` at `0600` and out of git.
+- Apply an `och.managed=true` label to every container/volume/image so uninstall can find
+  exactly what it created; never glob by name.
+- Document that mounting the Docker socket grants host-daemon control.
+
+**Repo hygiene**
+- `Directory.Build.props` for shared settings (nullable, TreatWarningsAsErrors, LangVersion).
+- `dotnet format`/`dotnet build -warnaserror` and `dotnet test` in CI.
+- Conventional commits; tag releases; sign/publish checksums with the AOT binaries.
+
+---
+
+## 11. Implementation order
+
+1. Scaffold the solution: `src/Och.Cli` (Exe, AOT), `src/Och.Application` (classlib),
+   `src/Och.Infrastructure` (classlib), `src/Och.Tests` (xUnit); `Directory.Build.props`;
+   project references per §9.2.
+2. `Application`: models + abstractions + `Result` types; a `RunProject` use case that
+   assembles a `ContainerRunSpec` from a template + state (no I/O).
+3. `Cli`: argv parsing → command records, dispatch, `help`/`version`, exit-code mapping;
+   wire a fake runtime to prove the pipeline end-to-end without Docker.
+4. `Infrastructure/Io`: XDG paths, atomic writes, chmod, `JsonConfigStore`,
+   `JsonStateStore`, `EditorLauncher`; seeded default template folders as embedded
+   resources written on `install`.
+5. `Infrastructure/Docker`: `DockerContainerRuntime` + `DockerImageRegistry` (pull vs
+   on-demand build, recipe-hash tag, `pinEnv`, labels, uid/gid, volumes, env, config/keys
+   mounts); add `--dry-run` printing the argv.
+6. Run pipeline: setup hooks + Unity license step with `ifMissing` gating.
+7. Session resume: resolve `--session <id>`/`--new` from state + flags; capture the
+   session id (`opencode session list --max-count 1 --format json`) and update
+   `lastSession` after the run; fall back to a new session if the id is gone.
 8. `uninstall` (label-based container/image/volume cleanup, `--purge`, `--volumes`,
    double-run safe); `forget`.
-9. `bootstrap.sh` + release workflow.
-10. `README.md`: install, `och`, `-d`, `--template unity`, `.och` semantics, template
-    reference, Unity licensing (personal + serial + eligibility), secrets, uninstall.
-11. Verify: `dotnet publish -r linux-x64 -c Release` builds AOT; `help`/`version` work;
-    a dry-run prints the expected docker args for `full` and `unity`; `uninstall` twice
-    is clean.
+9. `scripts/bootstrap.sh` + release workflow (AOT linux-x64/arm64, sha256, bootstrap).
+10. `README.md`: install, `och`, `-d`, `--template unity`, `.och` semantics (incl.
+    resume-by-default, `--new`/`--session`), template reference, Unity licensing
+    (personal + serial + eligibility), secrets, uninstall.
+11. Verify: `dotnet test` (unit, no Docker) passes; `dotnet publish -r linux-x64 -c
+    Release` builds AOT; `help`/`version`/`--dry-run` work; a dry-run prints the expected
+    docker argv for `full` and `unity` (including resume `--session <id>` vs. fresh);
+    `uninstall` twice is clean.
 
 ---
 
-## 11. Constraints & assumptions
+## 12. Constraints & assumptions
 
 - **Linux only** for now; Unity image is **Ubuntu 24.04** (may be slimmed later).
 - Build requires the .NET 8 SDK and Docker; the released binary requires only Docker.
