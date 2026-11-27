@@ -60,9 +60,11 @@ See `HANDOFF.md` for current progress.
 - [x] T7.4 Tests (8 lifecycle tests).
 - [ ] T7.5 (deferred) `--modify-path` rc edit → Phase 8.
 
-## Phase 8 — Distribution
-- [ ] T8.1 scripts/bootstrap.sh.
-- [ ] T8.2 .github/workflows/release.yml (AOT linux-x64/arm64, sha256, release).
+## Phase 8 — Distribution  (DONE — no CI workflow, per request)
+- [x] T8.1 scripts/bootstrap.sh (download, sha256 verify, install, run `och install`).
+- [x] T8.2 `dotnet publish -r linux-x64` AOT verified: 3.9 MB self-contained binary (libc/libm only).
+- [x] T8.3 `och install --modify-path` guarded, idempotent ~/.profile PATH block.
+- [—] Release workflow intentionally omitted (user request).
 
 ## Phase 9 — Docs & final verify
 - [ ] T9.1 README.md.
