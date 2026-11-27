@@ -53,11 +53,12 @@ See `HANDOFF.md` for current progress.
 - [x] T6.3 Fallback: missing/captured-null id leaves lastSession unset → next run starts fresh.
 - [x] T6.4 Tests + argv (resume vs fresh) + end-to-end persistence.
 
-## Phase 7 — Lifecycle commands
-- [ ] T7.1 `och uninstall` (label cleanup, --purge, --volumes, --yes, double-run safe).
-- [ ] T7.2 `och forget`.
-- [ ] T7.3 `och config [templates|NAME|FILE]`.
-- [ ] T7.4 Tests.
+## Phase 7 — Lifecycle commands  (DONE, except --modify-path)
+- [x] T7.1 `och uninstall` (label cleanup, --purge, --volumes, --yes prompt, double-run safe, default removes binary).
+- [x] T7.2 `och forget`.
+- [x] T7.3 `och config [templates|NAME|FILE]`.
+- [x] T7.4 Tests (8 lifecycle tests).
+- [ ] T7.5 (deferred) `--modify-path` rc edit → Phase 8.
 
 ## Phase 8 — Distribution
 - [ ] T8.1 scripts/bootstrap.sh.
