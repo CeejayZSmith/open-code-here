@@ -23,6 +23,12 @@ public sealed record Template
 
     public LicenseSpec? License { get; init; }
 
+    /// <summary>
+    /// Docker <c>--shm-size</c> for the container (e.g. "4g"). Some toolchains (Unity,
+    /// Chromium) need more than Docker's 64MB default. Null = Docker default.
+    /// </summary>
+    public string? ShmSize { get; init; }
+
     /// <summary>Absolute path to the folder this template was loaded from (not serialized).</summary>
     [JsonIgnore]
     public string? FolderPath { get; init; }

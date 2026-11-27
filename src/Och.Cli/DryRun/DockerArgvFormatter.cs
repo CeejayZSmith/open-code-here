@@ -23,6 +23,11 @@ public static class DockerArgvFormatter
         sb.Append(" -e HOME=").Append(spec.Home);
         sb.Append(" -w ").Append(spec.WorkingDirectory);
 
+        if (spec.ShmSize is { } shm)
+        {
+            sb.Append(" --shm-size ").Append(shm);
+        }
+
         if (spec.Name is { } name)
         {
             sb.Append(" --name ").Append(name);

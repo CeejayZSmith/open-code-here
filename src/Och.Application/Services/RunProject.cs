@@ -96,6 +96,7 @@ public sealed class RunProject
             Uid = options.Uid,
             Gid = options.Gid,
             Home = "/home/opencode",
+            ShmSize = template.ShmSize,
             Mounts = mounts,
             Environment = options.Environment.Count > 0 ? options.Environment : null,            EnvFile = _fs.FileExists(_config.SecretsEnvPath) ? _config.SecretsEnvPath : null,
             Labels = labels,
