@@ -41,11 +41,11 @@ See `HANDOFF.md` for current progress.
 - [x] T4.4 Golden argv tests for `full` and `unity`; opt-in real-Docker integration tests pass.
 - Stock image corrected to `ghcr.io/anomalyco/opencode:latest`.
 
-## Phase 5 — Run pipeline
-- [ ] T5.1 Ordered pipeline steps with success/skip/failure.
-- [ ] T5.2 setup[] ifMissing gating in one-shot containers.
-- [ ] T5.3 Unity license step (warnings).
-- [ ] T5.4 Idempotency tests.
+## Phase 5 — Run pipeline  (DONE)
+- [x] T5.1 Ordered pipeline steps with success/skip/failure (docker→image→volumes→setup→license→run).
+- [x] T5.2 setup[] ifMissing gating in one-shot containers.
+- [x] T5.3 Unity license step (warnings, never fatal).
+- [x] T5.4 Idempotency tests (setup gating, license already-active, activation failure).
 
 ## Phase 6 — Session resume
 - [ ] T6.1 Resume resolution (`--session` / `--new` / `lastSession`).

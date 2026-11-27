@@ -89,7 +89,7 @@ public sealed class RunPipeline
         outcome.RunSpec = baseSpec;
 
         // 5. setup hooks
-        var setup = await RunSetupStepsAsync(template, baseSpec, templateName, ct);
+        var setup = await RunSetupStepsAsync(template, baseSpec, ct);
         outcome.Add("setup", setup);
         if (setup is StepOutcome.Failure)
         {
@@ -128,7 +128,6 @@ public sealed class RunPipeline
     private async Task<StepOutcome> RunSetupStepsAsync(
         Template template,
         ContainerRunSpec baseSpec,
-        string templateName,
         CancellationToken ct)
     {
         if (template.Setup is not { Count: > 0 })
@@ -136,8 +135,23 @@ public sealed class RunPipeline
             return StepOutcome.Skipped("none");
         }
 
-        foreach (var step in template.Setup ?? [])
+        var ran = 0;
+        var skipped = 0;
+
+        foreach (var step in template.Setup)
         {
+            // Idempotent gating: if the "already present" check succeeds, skip the step.
+            if (step.IfMissing is { Length: > 0 } check)
+            {
+                var probe = await _runtime.RunOneShotAsync(
+                    WithCommand(baseSpec, ["sh", "-c", check], null), ct);
+                if (probe.IsSuccess && probe.Value == 0)
+                {
+                    skipped++;
+                    continue;
+                }
+            }
+
             var spec = WithCommand(baseSpec, ["sh", "-c", step.Run], step.Env);
             var result = await _runtime.RunOneShotAsync(spec, ct);
             if (result.IsFailure)
@@ -149,9 +163,11 @@ public sealed class RunPipeline
             {
                 return StepOutcome.Failed($"setup step failed (exit {result.Value}): {step.Run}");
             }
+
+            ran++;
         }
 
-        return StepOutcome.Done();
+        return StepOutcome.Done(skipped == 0 ? $"{ran} step(s)" : $"{ran} run, {skipped} already present");
     }
 
     private async Task<StepOutcome> RunLicenseAsync(LicenseSpec license, ContainerRunSpec baseSpec, CancellationToken ct)
