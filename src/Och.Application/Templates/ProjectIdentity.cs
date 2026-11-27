@@ -29,4 +29,18 @@ public static class ProjectIdentity
         var name = template.Name ?? "template";
         return $"och-{name.ToLowerInvariant()}:latest";
     }
+
+    /// <summary>
+    /// Build tag derived from a hash of the base image + Dockerfile contents, so recipe
+    /// changes rebuild automatically. Shared by the real and dry-run registries.
+    /// </summary>
+    public static string RecipeTag(Template template, string dockerfilePath, string dockerfileContents)
+    {
+        var sb = new StringBuilder();
+        sb.Append("base:").Append(template.Image.Base ?? string.Empty).Append('\n');
+        sb.Append("dockerfile:").Append(Path.GetFileName(dockerfilePath)).Append('\n');
+        sb.Append(dockerfileContents);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..12].ToLowerInvariant();
+        return $"och-{(template.Name ?? "template").ToLowerInvariant()}:{hash}";
+    }
 }

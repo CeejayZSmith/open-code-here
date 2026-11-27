@@ -66,6 +66,9 @@ See `HANDOFF.md` for current progress.
 - [x] T8.3 `och install --modify-path` guarded, idempotent ~/.profile PATH block.
 - [—] Release workflow intentionally omitted (user request).
 
-## Phase 9 — Docs & final verify
-- [ ] T9.1 README.md.
-- [ ] T9.2 Final gate: dotnet test, AOT publish, dry-run for full+unity, uninstall twice.
+## Phase 9 — Docs & final verify  (DONE)
+- [x] T9.1 README.md (install, usage, .och semantics, template ref, Unity licensing, secrets, uninstall).
+- [x] T9.2 Final gate: 78 tests (incl. 3 real-Docker integration) pass; Release build clean;
+  AOT publish works (self-contained, libc-only); dry-run for `full` and `unity` correct
+  (incl. recipe-hash tag + resume vs fresh); uninstall twice is clean.
+- [x] Real Unity Dockerfile + full unity template.json (mounts, volumes, env, setup, license).
