@@ -12,5 +12,6 @@
   "volumes": [
     { "name": "dotnet-nuget",    "target": "/home/opencode/.nuget" },
     { "name": "dotnet-opencode", "target": "/home/opencode/.local/share/opencode" }
-  ]
+  ],
+  "shmSize": "4g"
 }

@@ -23,6 +23,9 @@ public sealed record ContainerRunSpec
     /// <summary>HOME override inside the container.</summary>
     public string Home { get; init; } = "/home/opencode";
 
+    /// <summary>Docker <c>--shm-size</c> value (e.g. "4g"); null = Docker default.</summary>
+    public string? ShmSize { get; init; }
+
     /// <summary>Interactive TTY (the opencode TUI needs it).</summary>
     public bool Interactive { get; init; } = true;
 

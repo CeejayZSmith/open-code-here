@@ -192,6 +192,12 @@ public sealed class DockerContainerRuntime : IContainerRuntime
         args.Add("-w");
         args.Add(spec.WorkingDirectory);
 
+        if (spec.ShmSize is { } shm)
+        {
+            args.Add("--shm-size");
+            args.Add(shm);
+        }
+
         if (spec.Name is not null)
         {
             args.Add("--name");

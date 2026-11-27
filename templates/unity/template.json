@@ -33,5 +33,6 @@
     "mode": "personal",
     "check": "test -s $HOME/.local/share/unity3d/Unity/Unity_lic.ulf",
     "activate": "unity license activate --personal --accept-eula"
-  }
+  },
+  "shmSize": "4g"
 }
