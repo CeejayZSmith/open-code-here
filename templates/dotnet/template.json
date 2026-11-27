@@ -1,0 +1,16 @@
+{
+  "name": "dotnet",
+  "image": {
+    "base": "mcr.microsoft.com/dotnet/sdk:10.0",
+    "buildOnDemand": true,
+    "dockerfile": "Dockerfile",
+    "pinEnv": "OCH_DOTNET_IMAGE"
+  },
+  "mounts": [
+    { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
+  ],
+  "volumes": [
+    { "name": "dotnet-nuget",    "target": "/home/opencode/.nuget" },
+    { "name": "dotnet-opencode", "target": "/home/opencode/.local/share/opencode" }
+  ]
+}
