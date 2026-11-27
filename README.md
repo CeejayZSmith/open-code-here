@@ -256,14 +256,20 @@ safe: the second run reports "nothing to remove" and exits `0`.
 ### Local build & install (fast loop)
 
 ```sh
-scripts/dev-install.sh          # build + install to ~/.local/bin (fast, JIT)
+scripts/dev-install.sh          # build + install `ochdev` to ~/.local/bin (fast, JIT)
 scripts/dev-install.sh --aot    # NativeAOT single binary (slower, release-like)
-scripts/dev-install.sh --run    # build, install, and print `och version`
+scripts/dev-install.sh --run    # build, install, and print `ochdev version`
 ```
 
-Re-run after code changes to refresh the installed `och`. Override the target with
+The dev build installs as **`ochdev`**, never `och`, so you can keep a stable `och`
+installed and use `ochdev` to test your changes — handy when you're using `och` to develop
+`och` itself. Re-run after code changes to refresh `ochdev`. Override the target with
 `PREFIX=/some/dir scripts/dev-install.sh`. If `~/.local/bin` isn't on your PATH, the
 script prints the line to add.
+
+```sh
+ochdev ~/proj --dry-run         # exercise your local build
+```
 
 ### Manual commands
 
