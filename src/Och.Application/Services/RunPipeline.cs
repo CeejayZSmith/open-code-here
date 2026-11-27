@@ -35,12 +35,14 @@ public sealed class RunPipeline
         ProjectState? state,
         RunOptions options,
         bool allowPull,
+        Action<string>? onProgress = null,
         CancellationToken ct = default)
     {
         var outcome = new RunOutcome();
         var templateName = template.Name ?? options.TemplateName;
 
         // 1. docker availability
+        onProgress?.Invoke("checking docker");
         var avail = await _runtime.IsAvailableAsync(ct);
         if (avail.IsFailure)
         {
@@ -56,6 +58,7 @@ public sealed class RunPipeline
         outcome.Add("docker", StepOutcome.Done());
 
         // 2. image
+        onProgress?.Invoke($"preparing image {template.Image.Base ?? templateName}");
         var image = await _images.EnsureImageAsync(template, allowPull, ct);
         if (image.IsFailure)
         {
@@ -89,7 +92,7 @@ public sealed class RunPipeline
         outcome.RunSpec = baseSpec;
 
         // 5. setup hooks
-        var setup = await RunSetupStepsAsync(template, baseSpec, ct);
+        var setup = await RunSetupStepsAsync(template, baseSpec, onProgress, ct);
         outcome.Add("setup", setup);
         if (setup is StepOutcome.Failure)
         {
@@ -99,6 +102,7 @@ public sealed class RunPipeline
         // 6. license (warnings only; never fatal per PLAN §12)
         if (template.License is { } license)
         {
+            onProgress?.Invoke("checking license");
             var lic = await RunLicenseAsync(license, baseSpec, ct);
             outcome.Add("license", lic);
         }
@@ -111,6 +115,7 @@ public sealed class RunPipeline
         }
 
         // 8. run
+        onProgress?.Invoke("starting opencode");
         var run = await _runtime.RunAsync(baseSpec, ct);
         if (run.IsFailure)
         {
@@ -128,6 +133,7 @@ public sealed class RunPipeline
     private async Task<StepOutcome> RunSetupStepsAsync(
         Template template,
         ContainerRunSpec baseSpec,
+        Action<string>? onProgress,
         CancellationToken ct)
     {
         if (template.Setup is not { Count: > 0 })
@@ -137,12 +143,16 @@ public sealed class RunPipeline
 
         var ran = 0;
         var skipped = 0;
+        var total = template.Setup.Count;
+        var index = 0;
 
         foreach (var step in template.Setup)
         {
+            index++;
             // Idempotent gating: if the "already present" check succeeds, skip the step.
             if (step.IfMissing is { Length: > 0 } check)
             {
+                onProgress?.Invoke($"setup {index}/{total}: checking");
                 var probe = await _runtime.RunOneShotAsync(
                     WithCommand(baseSpec, ["sh", "-c", check], null), ct);
                 if (probe.IsSuccess && probe.Value == 0)
@@ -152,6 +162,7 @@ public sealed class RunPipeline
                 }
             }
 
+            onProgress?.Invoke($"setup {index}/{total}: running (this may take a while)");
             var spec = WithCommand(baseSpec, ["sh", "-c", step.Run], step.Env);
             var result = await _runtime.RunOneShotAsync(spec, ct);
             if (result.IsFailure)

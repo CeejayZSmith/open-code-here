@@ -346,7 +346,9 @@ public sealed class CliRunner
         var pipeline = new RunPipeline(runtime, images, _fs, runProject);
 
         var allowPull = !run.NoPull;
-        var outcome = pipeline.ExecuteAsync(template, state, options, allowPull).GetAwaiter().GetResult();
+        var outcome = pipeline.ExecuteAsync(
+            template, state, options, allowPull,
+            onProgress: msg => _err.WriteLine($"  … {msg}")).GetAwaiter().GetResult();
 
         foreach (var (name, step) in outcome.Steps)
         {
