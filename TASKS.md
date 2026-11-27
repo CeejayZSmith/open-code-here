@@ -40,6 +40,10 @@ Let people author their own templates alongside the built-ins.
 - [ ] Docs: how to create, where they live, how they override built-ins.
 
 ## Housekeeping / known issues
+- [ ] Unity template: the Unity CLI installer already adds its own opencode skills to the
+      image, so no extra skills setup step is needed. If we ever re-add one, it must be
+      non-interactive (the `npx skills add` menu hangs without a TTY) and its `ifMissing`
+      guard must match the real path (`$HOME/.config/opencode/skills/unity-*`).
 - [ ] `och uninstall --volumes` should also remove built-in template data? (Decide; likely yes with `--purge`.)
 - [ ] Unity `LICENSE`: verify `unity license activate --personal` flow with a real account;
       currently warned-not-fatal, needs an end-to-end check.
