@@ -13,6 +13,8 @@ public sealed class DockerContainerRuntime : IContainerRuntime
 
     public DockerContainerRuntime(IProcessRunner runner) => _runner = runner;
 
+    private static bool Debug => Environment.GetEnvironmentVariable("OCH_DEBUG") == "1";
+
     public Task<Result<int>> RunAsync(ContainerRunSpec spec, CancellationToken ct = default) =>
         RunInternalAsync(spec, interactive: spec.Interactive, ct);
 
@@ -36,6 +38,11 @@ public sealed class DockerContainerRuntime : IContainerRuntime
     private async Task<Result<int>> RunInternalAsync(ContainerRunSpec spec, bool interactive, CancellationToken ct)
     {
         var args = BuildRunArgs(spec, interactive);
+        if (Debug)
+        {
+            Console.Error.WriteLine("[debug] docker " + string.Join(' ', args));
+        }
+
         var result = await _runner.RunAsync(new ProcessSpec("docker", args), ct);
         if (result.IsFailure)
         {

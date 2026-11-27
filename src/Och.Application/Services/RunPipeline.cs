@@ -154,21 +154,22 @@ public sealed class RunPipeline
             var name = ProjectIdentity.VolumeName(template.Name ?? options.TemplateName, volume.Name);
             var mount = new ContainerMount { VolumeName = name, Target = volume.Target };
 
-            // Root one-shot: fix ownership once, gated by a sentinel inside the volume.
+            // Root one-shot: fix ownership of the volume. Run every time (cheap; chown of an
+            // already-correct tree is fast) so a dir created root-owned by a prior run or by
+            // Docker's initial volume copy can't leave the run uid unable to write.
             var spec = probeSpec with
             {
                 Uid = 0,
                 Gid = 0,
                 Interactive = false,
+                Name = null,
                 Mounts = [mount],
                 EnvFile = null,
                 Environment = null,
                 Command =
                 [
                     "sh", "-c",
-                    $"if [ ! -f {volume.Target}/.och-owner-ok ]; then " +
-                    $"chown -R {options.Uid}:{options.Gid} {volume.Target} 2>/dev/null; " +
-                    $"touch {volume.Target}/.och-owner-ok; fi",
+                    $"chown -R {options.Uid}:{options.Gid} {volume.Target} && touch {volume.Target}/.och-owner-ok",
                 ],
             };
 
@@ -254,6 +255,8 @@ public sealed class RunPipeline
             Command = command,
             Interactive = false,
             AutoRemove = true,
+            // One-shots must not reuse the interactive run's --name (Docker rejects dupes).
+            Name = null,
             Environment = MergeEnv(spec.Environment, extraEnv),
         };
 
