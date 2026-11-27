@@ -30,6 +30,21 @@ public sealed class RunProjectTests
     };
 
     [Fact]
+    public void Assemble_MountsTemplateVolumes()
+    {
+        var (sut, _, _) = Create();
+        var template = FullTemplate() with
+        {
+            Volumes = [new TemplateVolume { Name = "home", Target = "/home/opencode/.local" }],
+        };
+        var result = sut.Assemble(template, null, Options("/proj"), "img:1");
+
+        var vol = Assert.Single(result.Value.Mounts, m => m.Target == "/home/opencode/.local");
+        Assert.Equal(ProjectIdentity.VolumeName("full", "home"), vol.VolumeName);
+        Assert.Null(vol.Source);
+    }
+
+    [Fact]
     public void Assemble_MountsProjectWritableAtWorkspaceMain()
     {
         var (sut, _, _) = Create();

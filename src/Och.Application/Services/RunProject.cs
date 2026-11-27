@@ -26,6 +26,9 @@ public sealed record RunOptions
     /// <summary><c>--dry-run</c>: return the spec without running anything.</summary>
     public bool DryRun { get; init; }
 
+    /// <summary><c>OCH_DEBUG=1</c>: verbose logging (print argv, opencode --print-logs).</summary>
+    public bool Debug { get; init; }
+
     public required int Uid { get; init; }
 
     public required int Gid { get; init; }
@@ -69,10 +72,11 @@ public sealed class RunProject
         var projectDir = options.ProjectDir;
 
         var session = SessionResolver.Resolve(state, options);
-        var command = BuildOpenCodeCommand(session);
+        var command = BuildOpenCodeCommand(session, options.Debug);
 
         var mounts = new List<ContainerMount>();
         AddTemplateMounts(mounts, template, projectDir, home, options);
+        AddTemplateVolumes(mounts, template, template.Name ?? options.TemplateName);
         AddExternalMounts(mounts, state, options);
         AddHostConfigMounts(mounts);
 
@@ -100,12 +104,25 @@ public sealed class RunProject
         return Result<ContainerRunSpec>.Ok(spec);
     }
 
-    private static IReadOnlyList<string> BuildOpenCodeCommand(ResolvedSession session) =>
-        session.SessionId is { } id && !session.IsNew
-            ? ["opencode", "--session", id]
-            : ["opencode"];
+    private static List<string> BuildOpenCodeCommand(ResolvedSession session, bool debug)
+    {
+        var cmd = new List<string> { "opencode" };
+        if (session.SessionId is { } id && !session.IsNew)
+        {
+            cmd.Add("--session");
+            cmd.Add(id);
+        }
 
-    private static void AddTemplateMounts(
+        if (debug)
+        {
+            // Surface opencode server errors (the TUI otherwise swallows them).
+            cmd.Add("--print-logs");
+            cmd.Add("--log-level");
+            cmd.Add("DEBUG");
+        }
+
+        return cmd;
+    }    private static void AddTemplateMounts(
         List<ContainerMount> mounts,
         Template template,
         string projectDir,
@@ -133,6 +150,23 @@ public sealed class RunProject
                 Source = projectDir,
                 Target = "/workspace/main",
                 Readonly = false,
+            });
+        }
+    }
+
+    private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string templateName)
+    {
+        foreach (var volume in template.Volumes ?? [])
+        {
+            if (mounts.Any(m => m.Target == volume.Target))
+            {
+                continue;
+            }
+
+            mounts.Add(new ContainerMount
+            {
+                VolumeName = ProjectIdentity.VolumeName(templateName, volume.Name),
+                Target = volume.Target,
             });
         }
     }

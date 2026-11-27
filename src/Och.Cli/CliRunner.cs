@@ -336,6 +336,7 @@ public sealed class CliRunner
             SessionId = run.SessionId,
             NewSession = run.NewSession,
             DryRun = run.DryRun,
+            Debug = Environment.GetEnvironmentVariable("OCH_DEBUG") == "1",
             Uid = Uid,
             Gid = Gid,
         };
