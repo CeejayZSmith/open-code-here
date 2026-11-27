@@ -12,7 +12,11 @@
     <ProjectReference Include="../Och.Infrastructure/Och.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../templates/**/*" LinkBase="templates" />
-    <EmbeddedResource Include="../../secrets.example.env" Link="secrets.example.env" />
+    <EmbeddedResource Include="../../templates/**/*">
+      <LogicalName>templates/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../../secrets.example.env">
+      <LogicalName>secrets.example.env</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

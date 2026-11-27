@@ -4,22 +4,25 @@ using Och.Application.Abstractions;
 using Och.Application.Models;
 using Och.Application.Results;
 using Och.Application.Templates;
+using Och.Infrastructure.Seeding;
 
 namespace Och.Infrastructure.Io;
 
 /// <summary>
 /// Loads templates from <c>&lt;config&gt;/templates/&lt;name&gt;/template.json</c> using the
-/// source-generated JSON context. Also seeds defaults (Phase 3 fills seeding in).
+/// source-generated JSON context. Seeds embedded defaults on install.
 /// </summary>
 public sealed class JsonConfigStore : IConfigStore
 {
     private readonly IFileSystem _fs;
     private readonly Func<string, string?> _env;
+    private readonly EmbeddedResourceSeeder _seeder;
 
-    public JsonConfigStore(IFileSystem fs, Func<string, string?>? environment = null)
+    public JsonConfigStore(IFileSystem fs, Func<string, string?>? environment = null, EmbeddedResourceSeeder? seeder = null)
     {
         _fs = fs;
         _env = environment ?? Environment.GetEnvironmentVariable;
+        _seeder = seeder ?? new EmbeddedResourceSeeder(fs);
     }
 
     public string OpenCodeConfigPath => Path.Combine(_fs.ConfigDirectory, "opencode.json");
@@ -67,11 +70,17 @@ public sealed class JsonConfigStore : IConfigStore
 
     public Result<SeedReport> SeedDefaults(bool onlyIfMissing = true)
     {
+        _fs.EnsureDirectory(_fs.ConfigDirectory);
+
         var created = new List<string>();
         var skipped = new List<string>();
 
-        _fs.EnsureDirectory(TemplatesDirectory);
+        // 1. embedded templates + secrets example (never overwritten)
+        var embedded = _seeder.Seed(_fs.ConfigDirectory);
+        created.AddRange(embedded.Created);
+        skipped.AddRange(embedded.Skipped);
 
+        // 2. opencode.json (empty object) if missing
         void EnsureFile(string path, string content)
         {
             if (_fs.FileExists(path) && onlyIfMissing)
@@ -80,12 +89,21 @@ public sealed class JsonConfigStore : IConfigStore
                 return;
             }
 
+            if (_fs.FileExists(path))
+            {
+                return;
+            }
+
             _fs.WriteAllTextAtomic(path, content);
             created.Add(path);
         }
 
         EnsureFile(OpenCodeConfigPath, "{}\n");
-        EnsureFile(Path.Combine(_fs.ConfigDirectory, "secrets.example.env"), "# see README\n");
+
+        // 3. secret dirs: keys/ 700, secrets.env absent by default
+        var keys = KeysDirectory;
+        _fs.EnsureDirectory(keys);
+        _fs.SetMode(keys, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         return Result<SeedReport>.Ok(new SeedReport(created, skipped));
     }

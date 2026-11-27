@@ -18,16 +18,27 @@ public sealed class CliRunner
     private readonly IFileSystem _fs;
     private readonly IConfigStore _config;
     private readonly IStateStore _state;
+    private readonly IEditor? _editor;
+    private readonly IContainerRuntime? _runtime;
     private readonly TextWriter _out;
     private readonly TextWriter _err;
 
-    public CliRunner(IFileSystem fs, IConfigStore config, IStateStore state, TextWriter? output = null, TextWriter? error = null)
+    public CliRunner(
+        IFileSystem fs,
+        IConfigStore config,
+        IStateStore state,
+        TextWriter? output = null,
+        TextWriter? error = null,
+        IEditor? editor = null,
+        IContainerRuntime? runtime = null)
     {
         _fs = fs;
         _config = config;
         _state = state;
         _out = output ?? Console.Out;
         _err = error ?? Console.Error;
+        _editor = editor;
+        _runtime = runtime;
     }
 
     /// <summary>UID to run containers as (defaults to 1000; set from libc getuid in Program).</summary>
@@ -44,6 +55,10 @@ public sealed class CliRunner
             Command.Version => PrintVersion(),
             Command.Invalid inv => PrintInvalid(inv),
             Command.Run run => ExecuteRun(run),
+            Command.Install ins => ExecuteInstall(ins),
+            Command.Uninstall uni => ExecuteUninstall(uni),
+            Command.Config cfg => ExecuteConfig(cfg),
+            Command.Forget fg => ExecuteForget(fg),
             _ => NotYetImplemented(command),
         };
     }
@@ -71,6 +86,138 @@ public sealed class CliRunner
     {
         _err.WriteLine($"{Usage.ProgramName}: '{command.GetType().Name}' is not implemented yet.");
         return ExitCodes.Generic;
+    }
+
+    private int ExecuteInstall(Command.Install ins)
+    {
+        var install = new Install(_config);
+        var result = install.Execute();
+        if (result.IsFailure)
+        {
+            _err.WriteLine($"{Usage.ProgramName}: {result.Error}");
+            return ExitCodes.Generic;
+        }
+
+        foreach (var path in result.Value.Seed.Created)
+        {
+            _out.WriteLine($"created {path}");
+        }
+
+        _out.WriteLine("och: config seeded (existing files left untouched).");
+        if (ins.ModifyPath)
+        {
+            _err.WriteLine("och: PATH modification is not implemented yet.");
+        }
+
+        return ExitCodes.Ok;
+    }
+
+    private int ExecuteUninstall(Command.Uninstall uni)
+    {
+        var runtime = new DryRunContainerRuntime();
+        var uninstall = new Uninstall(_fs, _config, runtime);
+        var result = uninstall.ExecuteAsync(uni.Purge, uni.Volumes).GetAwaiter().GetResult();
+        if (result.IsFailure)
+        {
+            _err.WriteLine($"{Usage.ProgramName}: {result.Error}");
+            return ExitCodes.Generic;
+        }
+
+        if (result.Value.Removed.Count == 0)
+        {
+            _out.WriteLine("och: nothing to remove.");
+            return ExitCodes.Ok;
+        }
+
+        foreach (var item in result.Value.Removed)
+        {
+            _out.WriteLine($"removed {item}");
+        }
+
+        return ExitCodes.Ok;
+    }
+
+    private int ExecuteConfig(Command.Config cfg)
+    {
+        var editor = _editor ?? new NoopEditor();
+        switch (cfg.Target)
+        {
+            case ConfigTarget.Config:
+                if (!_fs.FileExists(_config.OpenCodeConfigPath))
+                {
+                    _fs.EnsureDirectory(_fs.ConfigDirectory);
+                    _fs.WriteAllTextAtomic(_config.OpenCodeConfigPath, "{}\n");
+                }
+
+                return Open(editor, _config.OpenCodeConfigPath);
+
+            case ConfigTarget.Templates:
+                if (cfg.Argument is { } name)
+                {
+                    var folder = Path.Combine(_config.TemplatesDirectory, name);
+                    if (!_fs.DirectoryExists(folder))
+                    {
+                        _err.WriteLine($"{Usage.ProgramName}: template '{name}' not found at {folder}");
+                        return ExitCodes.Usage;
+                    }
+
+                    return Open(editor, folder);
+                }
+
+                if (_fs.DirectoryExists(_config.TemplatesDirectory))
+                {
+                    foreach (var dir in _fs.EnumerateDirectories(_config.TemplatesDirectory))
+                    {
+                        _out.WriteLine(dir);
+                    }
+                }
+
+                return ExitCodes.Ok;
+
+            case ConfigTarget.File:
+                var file = cfg.Argument!;
+                if (!_fs.FileExists(file))
+                {
+                    _fs.EnsureDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+                    _fs.WriteAllTextAtomic(file, string.Empty);
+                }
+
+                return Open(editor, file);
+        }
+
+        return ExitCodes.Usage;
+    }
+
+    private int Open(IEditor editor, string path)
+    {
+        var result = _fs.DirectoryExists(path) ? editor.OpenDirectory(path) : editor.OpenFile(path);
+        if (result.IsFailure)
+        {
+            _err.WriteLine($"{Usage.ProgramName}: {result.Error}");
+            return ExitCodes.Generic;
+        }
+
+        return ExitCodes.Ok;
+    }
+
+    private int ExecuteForget(Command.Forget fg)
+    {
+        var projectDir = Path.GetFullPath(_fs.ExpandHome(fg.Directory));
+        var result = new Forget(_state).Execute(projectDir);
+        if (result.IsFailure)
+        {
+            _err.WriteLine($"{Usage.ProgramName}: {result.Error}");
+            return ExitCodes.Generic;
+        }
+
+        _out.WriteLine($"och: forgot state for {projectDir}");
+        return ExitCodes.Ok;
+    }
+
+    private sealed class NoopEditor : IEditor
+    {
+        public Result<Unit> OpenFile(string path) => Result<Unit>.Ok(default);
+        public Result<Unit> OpenDirectory(string path) => Result<Unit>.Ok(default);
     }
 
     private int ExecuteRun(Command.Run run)

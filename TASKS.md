@@ -26,12 +26,13 @@ See `HANDOFF.md` for current progress.
 > from Phase 3 to make `--dry-run` run against real config/state files. Seeding is a
 > stub (T3.4 still pending).
 
-## Phase 3 — Infrastructure / Io
-- [ ] T3.1 XDG paths, atomic write, chmod, `~`/`${PROJECT}` expansion.
-- [ ] T3.2 JsonConfigStore + JsonStateStore with source-gen JSON.
-- [ ] T3.3 EditorLauncher.
-- [ ] T3.4 Embedded default templates + secrets.example.env.
-- [ ] T3.5 `och install` / `--modify-path`, seeding idempotency tests.
+## Phase 3 — Infrastructure / Io  (DONE, except PATH edit + AOT binary placement)
+- [x] T3.1 XDG paths, atomic write, chmod, `~`/`${PROJECT}` expansion (`PhysicalFileSystem`).
+- [x] T3.2 JsonConfigStore + JsonStateStore with source-gen JSON.
+- [x] T3.3 EditorLauncher ($VISUAL/$EDITOR).
+- [x] T3.4 Embedded default templates + secrets.example.env (`EmbeddedResourceSeeder`, exact logical names).
+- [x] T3.5 `och install` seeds idempotently; `uninstall`/`config`/`forget` wired; seeding tests green.
+- [ ] T3.6 (deferred) `--modify-path` rc edit and binary placement (belongs with distribution, Phase 8).
 
 ## Phase 4 — Docker adapters
 - [ ] T4.1 ProcessRunner (argv lists only).
