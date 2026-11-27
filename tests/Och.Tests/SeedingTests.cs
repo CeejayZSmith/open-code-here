@@ -32,20 +32,45 @@ public sealed class SeedingTests
     }
 
     [Fact]
-    public void Seed_IsIdempotent_NeverOverwrites()
+    public void Seed_OverwritesBuiltInTemplates()
     {
         var fs = new FakeFileSystem();
         var seeder = MakeSeeder(fs);
         seeder.Seed(fs.ConfigDirectory);
 
-        // Edit a seeded file, then seed again.
+        // Simulate a stale/edited built-in template, then seed again.
         var target = Path.Combine(fs.ConfigDirectory, "templates", "full", "template.json");
-        fs.WriteAllText(target, "{\"custom\":true}");
+        fs.WriteAllText(target, "{\"stale\":true}");
+
+        var report = seeder.Seed(fs.ConfigDirectory);
+        Assert.Contains(target, report.Created);
+        Assert.NotEqual("{\"stale\":true}", fs.ReadAllText(target));
+    }
+
+    [Fact]
+    public void Seed_DoesNotOverwriteSecretsExample()
+    {
+        var fs = new FakeFileSystem();
+        var seeder = MakeSeeder(fs);
+        seeder.Seed(fs.ConfigDirectory);
+
+        var secrets = Path.Combine(fs.ConfigDirectory, "secrets.example.env");
+        fs.WriteAllText(secrets, "# user edit\n");
+
+        var report = seeder.Seed(fs.ConfigDirectory);
+        Assert.Contains(secrets, report.Skipped);
+        Assert.Equal("# user edit\n", fs.ReadAllText(secrets));
+    }
+
+    [Fact]
+    public void Seed_SecondRunIsQuietWhenUnchanged()
+    {
+        var fs = new FakeFileSystem();
+        var seeder = MakeSeeder(fs);
+        seeder.Seed(fs.ConfigDirectory);
 
         var report = seeder.Seed(fs.ConfigDirectory);
         Assert.Empty(report.Created);
-        Assert.Contains(target, report.Skipped);
-        Assert.Equal("{\"custom\":true}", fs.ReadAllText(target));
     }
 
     [Fact]

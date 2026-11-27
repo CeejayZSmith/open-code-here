@@ -33,10 +33,26 @@ public sealed class EmbeddedResourceSeeder
         foreach (var (relative, content) in ReadEmbedded())
         {
             var target = Path.Combine(configDirectory, relative);
+
+            // Built-in templates always track the binary: overwrite them so a newer
+            // release's template fixes are delivered. Everything else (e.g. the
+            // secrets example) is only created when missing.
+            var overwrite = relative.StartsWith(TemplatesPrefix, StringComparison.Ordinal);
+
             if (_fs.FileExists(target))
             {
-                skipped.Add(target);
-                continue;
+                if (!overwrite)
+                {
+                    skipped.Add(target);
+                    continue;
+                }
+
+                // Rewrite only if the content actually changed, so repeat installs are quiet.
+                if (_fs.ReadAllText(target) == content)
+                {
+                    skipped.Add(target);
+                    continue;
+                }
             }
 
             _fs.EnsureDirectory(Path.GetDirectoryName(target)!);

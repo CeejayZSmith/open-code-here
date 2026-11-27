@@ -112,7 +112,7 @@ public sealed class CliRunner
             _out.WriteLine($"created {path}");
         }
 
-        _out.WriteLine("och: config seeded (existing files left untouched).");
+        _out.WriteLine("och: config seeded (built-in templates refreshed; your config kept).");
         if (result.Value.PathRcUpdated is { } rc)
         {
             _out.WriteLine($"och: added ~/.local/bin to PATH in {rc}");

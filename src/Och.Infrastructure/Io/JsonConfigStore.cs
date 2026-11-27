@@ -75,30 +75,21 @@ public sealed class JsonConfigStore : IConfigStore
         var created = new List<string>();
         var skipped = new List<string>();
 
-        // 1. embedded templates + secrets example (never overwritten)
+        // 1. embedded templates (refreshed) + secrets example (create-only)
         var embedded = _seeder.Seed(_fs.ConfigDirectory);
         created.AddRange(embedded.Created);
         skipped.AddRange(embedded.Skipped);
 
-        // 2. opencode.json (empty object) if missing
-        void EnsureFile(string path, string content)
+        // 2. opencode.json (empty object) if missing — never overwrite user config
+        if (!_fs.FileExists(OpenCodeConfigPath))
         {
-            if (_fs.FileExists(path) && onlyIfMissing)
-            {
-                skipped.Add(path);
-                return;
-            }
-
-            if (_fs.FileExists(path))
-            {
-                return;
-            }
-
-            _fs.WriteAllTextAtomic(path, content);
-            created.Add(path);
+            _fs.WriteAllTextAtomic(OpenCodeConfigPath, "{}\n");
+            created.Add(OpenCodeConfigPath);
         }
-
-        EnsureFile(OpenCodeConfigPath, "{}\n");
+        else
+        {
+            skipped.Add(OpenCodeConfigPath);
+        }
 
         // 3. secret dirs: keys/ 700, secrets.env absent by default
         var keys = KeysDirectory;

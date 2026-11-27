@@ -132,7 +132,9 @@ rewrites state from scratch.
 ## Configuration
 
 Everything lives in `~/.config/och/` (honouring `$XDG_CONFIG_HOME`). `och install` seeds
-defaults and **never overwrites** files you have edited.
+defaults: **built-in templates (`full`, `unity`) are kept in sync with the binary** and are
+overwritten when they change, while your `opencode.json` and other config are only created
+when missing. Run `och install` after upgrading to pick up template fixes.
 
 ```
 ~/.config/och/
