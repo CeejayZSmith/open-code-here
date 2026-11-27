@@ -47,11 +47,11 @@ See `HANDOFF.md` for current progress.
 - [x] T5.3 Unity license step (warnings, never fatal).
 - [x] T5.4 Idempotency tests (setup gating, license already-active, activation failure).
 
-## Phase 6 — Session resume
-- [ ] T6.1 Resume resolution (`--session` / `--new` / `lastSession`).
-- [ ] T6.2 Capture id via `opencode session list --max-count 1 --format json`; update state.
-- [ ] T6.3 Fallback to new session if stored id is gone.
-- [ ] T6.4 Tests + golden argv (resume vs fresh).
+## Phase 6 — Session resume  (DONE)
+- [x] T6.1 Resume resolution (`--session` / `--new` / `lastSession`).
+- [x] T6.2 Capture id via `opencode session list --max-count 1 --format json`; persist to state.
+- [x] T6.3 Fallback: missing/captured-null id leaves lastSession unset → next run starts fresh.
+- [x] T6.4 Tests + argv (resume vs fresh) + end-to-end persistence.
 
 ## Phase 7 — Lifecycle commands
 - [ ] T7.1 `och uninstall` (label cleanup, --purge, --volumes, --yes, double-run safe).
