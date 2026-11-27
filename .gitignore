@@ -15,3 +15,8 @@ keys/
 *.swp
 .idea/
 .vscode/
+
+# .NET build output
+bin/
+obj/
+publish/
