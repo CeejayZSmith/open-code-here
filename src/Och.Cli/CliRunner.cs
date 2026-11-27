@@ -22,6 +22,7 @@ public sealed class CliRunner
     private readonly IContainerRuntime? _runtime;
     private readonly IImageRegistry? _images;
     private readonly IClock _clock;
+    private readonly Func<string?> _readLine;
     private readonly TextWriter _out;
     private readonly TextWriter _err;
 
@@ -34,7 +35,8 @@ public sealed class CliRunner
         IEditor? editor = null,
         IContainerRuntime? runtime = null,
         IImageRegistry? images = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        Func<string?>? readLine = null)
     {
         _fs = fs;
         _config = config;
@@ -45,6 +47,7 @@ public sealed class CliRunner
         _runtime = runtime;
         _images = images;
         _clock = clock ?? new SystemClock();
+        _readLine = readLine ?? Console.ReadLine!;
     }
 
     /// <summary>UID to run containers as (defaults to 1000; set from libc getuid in Program).</summary>
@@ -120,7 +123,22 @@ public sealed class CliRunner
 
     private int ExecuteUninstall(Command.Uninstall uni)
     {
-        var runtime = new DryRunContainerRuntime();
+        // Destructive flags require confirmation unless --yes.
+        if ((uni.Purge || uni.Volumes) && !uni.Yes)
+        {
+            var what = uni.Purge && uni.Volumes
+                ? "all och config/secrets and all Docker resources"
+                : uni.Purge ? "all och config/secrets" : "all Docker resources created by och";
+            _err.Write($"This will remove {what}. Continue? [y/N] ");
+            var answer = _readLine();
+            if (answer is null || !answer.Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase))
+            {
+                _err.WriteLine("och: aborted.");
+                return ExitCodes.Generic;
+            }
+        }
+
+        var runtime = uni.Volumes && _runtime is not null ? _runtime : new DryRunContainerRuntime();
         var uninstall = new Uninstall(_fs, _config, runtime);
         var result = uninstall.ExecuteAsync(uni.Purge, uni.Volumes).GetAwaiter().GetResult();
         if (result.IsFailure)
@@ -129,13 +147,24 @@ public sealed class CliRunner
             return ExitCodes.Generic;
         }
 
-        if (result.Value.Removed.Count == 0)
+        var removed = new List<string>(result.Value.Removed);
+
+        // Default (no destructive flags): remove the installed binary, if this is one.
+        if (!uni.Purge && !uni.Volumes && Environment.ProcessPath is { } exe
+            && Path.GetFileNameWithoutExtension(exe).Equals("och", StringComparison.OrdinalIgnoreCase)
+            && _fs.FileExists(exe))
+        {
+            _fs.Delete(exe);
+            removed.Add(exe);
+        }
+
+        if (removed.Count == 0)
         {
             _out.WriteLine("och: nothing to remove.");
             return ExitCodes.Ok;
         }
 
-        foreach (var item in result.Value.Removed)
+        foreach (var item in removed)
         {
             _out.WriteLine($"removed {item}");
         }
