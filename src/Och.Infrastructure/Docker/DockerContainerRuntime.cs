@@ -43,7 +43,8 @@ public sealed class DockerContainerRuntime : IContainerRuntime
             Console.Error.WriteLine("[debug] docker " + string.Join(' ', args));
         }
 
-        var result = await _runner.RunAsync(new ProcessSpec("docker", args), ct);
+        var result = await _runner.RunAsync(
+            new ProcessSpec("docker", args) { Interactive = interactive }, ct);
         if (result.IsFailure)
         {
             return Result<int>.Fail(result.Error!, result.FailureKind);
