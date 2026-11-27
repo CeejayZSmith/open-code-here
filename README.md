@@ -287,4 +287,4 @@ dotnet publish src/Och.Cli -r linux-x64 -c Release     # AOT binary
 **Layout:** `Och.Cli` (presentation + composition root) → `Och.Application` (use cases and
 abstractions, no I/O) ← `Och.Infrastructure` (Docker, filesystem, process adapters), plus
 `Och.Tests`. Dependencies point inward only, so the product is fully unit-testable without
-Docker. See `TASKS.md` for the implementation checklist and `PLAN.md` for the design.
+Docker.
