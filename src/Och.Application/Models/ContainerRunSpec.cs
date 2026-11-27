@@ -56,6 +56,9 @@ public sealed record ContainerMount
     public required string Target { get; init; }
 
     public bool Readonly { get; init; }
+
+    /// <summary>Create the host source directory if missing (host bind only).</summary>
+    public bool Create { get; init; }
 }
 
 /// <summary>

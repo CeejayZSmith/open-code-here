@@ -79,6 +79,7 @@ public sealed class RunProject
         AddTemplateVolumes(mounts, template, template.Name ?? options.TemplateName);
         AddExternalMounts(mounts, state, options);
         AddHostConfigMounts(mounts);
+        EnsureWorkspaceMain(mounts, projectDir);
 
         var labels = new Dictionary<string, string>
         {
@@ -137,20 +138,29 @@ public sealed class RunProject
                 continue;
             }
 
-            mounts.Add(new ContainerMount { Source = source, Target = m.Target, Readonly = m.Readonly });
+            mounts.Add(new ContainerMount { Source = source, Target = m.Target, Readonly = m.Readonly, Create = m.Create });
+        }
+    }
+
+    /// <summary>
+    /// Guarantee /workspace/main exists as the working directory. If neither a template mount
+    /// nor a template volume targets it, mount the whole project there writable. Templates
+    /// that mount only subfolders (e.g. unity) also provide a volume at /workspace/main, so
+    /// this fallback never exposes the full project in that case.
+    /// </summary>
+    private static void EnsureWorkspaceMain(List<ContainerMount> mounts, string projectDir)
+    {
+        if (mounts.Any(m => m.Target == "/workspace/main"))
+        {
+            return;
         }
 
-        // Template mounts with ${PROJECT} usually cover the project root; if none target
-        // /workspace/main, mount the project there writable so the agent can see it.
-        if (!seenTargets.Contains("/workspace/main") && !mounts.Any(x => x.Target == "/workspace/main"))
+        mounts.Insert(0, new ContainerMount
         {
-            mounts.Insert(0, new ContainerMount
-            {
-                Source = projectDir,
-                Target = "/workspace/main",
-                Readonly = false,
-            });
-        }
+            Source = projectDir,
+            Target = "/workspace/main",
+            Readonly = false,
+        });
     }
 
     private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string templateName)
