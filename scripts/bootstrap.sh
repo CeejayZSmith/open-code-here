@@ -1,14 +1,14 @@
 #!/bin/sh
 # och bootstrap installer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/<owner>/och/main/scripts/bootstrap.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/ceejayzsmith/open-code-here/main/scripts/bootstrap.sh | sh
 #
 # Downloads the AOT binary for this platform from GitHub Releases, verifies its
 # SHA-256 checksum, installs it to ~/.local/bin, and runs `och install`.
 # Overridable via env: OCH_VERSION, OCH_PREFIX, OCH_REPO.
 set -eu
 
-REPO="${OCH_REPO:-your-org/och}"
+REPO="${OCH_REPO:-ceejayzsmith/open-code-here}"
 VERSION="${OCH_VERSION:-latest}"
 PREFIX="${OCH_PREFIX:-$HOME/.local/bin}"
 
