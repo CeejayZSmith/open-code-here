@@ -307,6 +307,23 @@ public sealed class CliRunner
         public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
     }
 
+    private static Dictionary<string, string> TerminalEnvironment()
+    {
+        var env = new Dictionary<string, string>();
+        // opencode's TUI needs a real TERM; without it the container gets TERM="" and hangs.
+        foreach (var key in new[] { "TERM", "COLORTERM", "TERM_PROGRAM" })
+        {
+            if (Environment.GetEnvironmentVariable(key) is { Length: > 0 } value)
+            {
+                env[key] = value;
+            }
+        }
+
+        // Guarantee a usable default even if the host has none.
+        env.TryAdd("TERM", "xterm-256color");
+        return env;
+    }
+
     private int ExecuteRun(Command.Run run)
     {
         var projectDir = Path.GetFullPath(_fs.ExpandHome(run.Directory));
@@ -339,6 +356,7 @@ public sealed class CliRunner
             Debug = Environment.GetEnvironmentVariable("OCH_DEBUG") == "1",
             Uid = Uid,
             Gid = Gid,
+            Environment = TerminalEnvironment(),
         };
 
         var runtime = run.DryRun || _runtime is null ? new DryRunContainerRuntime() : _runtime;
