@@ -15,9 +15,11 @@ This is a new project. Nothing from any previous implementation is carried over.
   runs opencode there, as the invoking user's UID/GID so files aren't root-owned.
 - `och DIR -d DIR2 [-d DIR3 ...]` — extra directories mounted **read-only** at
   `/workspace/external/NAME`.
-- `och --template NAME DIR` — instantiate a template from
-  `~/.config/och/templates/NAME.json`.
-- `och config [templates|NAME|FILE]` — open config/template/file in `$EDITOR`.
+- `och --template NAME DIR` — instantiate a template folder from
+  `~/.config/och/templates/NAME/` (its `template.json`, plus an optional Dockerfile
+  and any extra files it ships).
+- `och config [templates [NAME] | FILE]` — open config, a template folder, or a file in
+  `$EDITOR`.
 - Installer seeds default config + templates; user edits are never overwritten.
 - One thing each: simple, idempotent, easy to uninstall completely.
 
@@ -53,8 +55,11 @@ Config lives in `~/.config/och/` (honoring `$XDG_CONFIG_HOME`):
   secrets.env              # optional env file, mounted via --env-file (mode 600)
   keys/                    # per-provider secret files, mounted ro at /run/och/keys/
   templates/
-    full.json              # seeded default
-    unity.json             # seeded default
+    full/                  # seeded default template folder
+      template.json
+    unity/                 # seeded default template folder
+      template.json
+      Dockerfile           # this template's image recipe
 ```
 
 Rules:
@@ -69,18 +74,33 @@ Rules:
 
 ---
 
-## 4. Template JSON schema
+## 4. Template layout & schema
 
-A template is a JSON file in `~/.config/och/templates/`. `--template NAME` loads
-`NAME.json`. With no `--template`, the `full` template is used.
+A template is a **directory** in `~/.config/och/templates/`, selected by
+`--template NAME` (loads `templates/NAME/template.json`). With no `--template`, the
+`full` template is used.
+
+```
+~/.config/och/templates/<name>/
+  template.json     # required: the template definition (schema below)
+  Dockerfile        # optional: build recipe for this template's image
+  ...               # optional: any extra files (scripts, config, assets) a future
+                    # feature needs, referenced by relative path from template.json
+```
+
+The folder form (rather than a single `NAME.json`) means each template can ship its
+own Dockerfile and any additional files it needs, and is discoverable without
+rebuilding the binary. Folders are read directly from disk at run time, so a user can
+add or edit a template without recompiling `och`.
 
 ```jsonc
 {
   "name": "unity",
   "image": {
-    "base": "ubuntu:24.04",       // image to pull/build from
-    "buildOnDemand": true,        // build from the embedded Dockerfile if missing
-    "pinEnv": "OCH_UNITY_IMAGE"   // if set, use that env var's image verbatim
+    "base": "ubuntu:24.04",        // base image (used with Dockerfile, or pulled as-is)
+    "buildOnDemand": true,         // build from this folder's Dockerfile if missing
+    "dockerfile": "Dockerfile",    // path within the template folder (default: Dockerfile)
+    "pinEnv": "OCH_UNITY_IMAGE"    // if set, use that env var's image verbatim
   },
   "mounts": [
     { "source": "${PROJECT}/Assets",          "target": "/workspace/main/Assets",          "readonly": false, "create": true },
@@ -115,10 +135,15 @@ Conventions:
 
 - `${PROJECT}` is replaced with the resolved project directory; a leading `~` / `~/`
   in any source expands to `$HOME`.
-- Every field is optional; unknown fields are ignored (forward compatible).
+- Paths in `template.json` that point at extra files (e.g. `image.dockerfile`) are
+  **relative to the template folder**, and the folder is copied to the Docker build
+  context when building the image. Other extra files can be referenced the same way.
+- Every field is optional; unknown fields are ignored (forward compatible). Unknown
+  extra files in the folder are simply available for future features.
 - `setup[]` entries run once, gated by `ifMissing` (idempotent on later runs).
-- `full.json` is simply:
-  `{ "name": "full", "image": { ...stock opencode image... },
+- The `full` template ships **no** Dockerfile: it pulls the stock opencode image.
+  Its `template.json` is simply:
+  `{ "name": "full", "image": { "base": "<stock opencode image>" },
      "mounts": [ { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false } ] }`.
 
 ### Unity template facts (verified)
@@ -199,7 +224,7 @@ och --template NAME DIR      # use a template
 och -c, --create             # create missing template dirs
 och --no-pull                # don't pull the image if missing
 och --fresh                  # ignore .och state and rewrite it
-och config [templates|NAME|FILE]   # edit config/template/file
+och config [templates|NAME|FILE]   # edit config / a template folder / a file
 och forget                   # delete .och/ in this project
 och install [--modify-path]  # seed config/templates + place binary
 och uninstall [--yes] [--volumes] [--purge]
@@ -210,8 +235,9 @@ och help
 ### `och install`
 
 - Places the binary in `~/.local/bin` (or `--prefix`).
-- Seeds `opencode.json`, `templates/full.json`, `templates/unity.json`,
-  `secrets.example.env` — only if absent.
+- Seeds `opencode.json`, `secrets.example.env`, and the default template folders
+  `templates/full/` and `templates/unity/` — only if absent (each folder contains its
+  `template.json`, and `unity/` also its `Dockerfile`).
 - Optional `--modify-path` appends a guarded PATH block to the shell rc.
 
 ### `och uninstall`
@@ -225,6 +251,22 @@ och help
 - Destructive flags prompt for confirmation unless `--yes`.
 - Running twice: second run reports "nothing to remove" and exits 0.
 - Default (no flags): removes only the binary + PATH block.
+
+### `och config`
+
+Opens something in `$EDITOR` (`$VISUAL`, else `$EDITOR`, else `nano`/`vi`):
+
+- `och config` — `~/.config/och/opencode.json`.
+- `och config templates` — prints the template folder path(s) so they can be edited.
+- `och config templates NAME` — opens `~/.config/och/templates/NAME/`. Because a
+  template is a folder, this uses the user's file manager / editor as a directory
+  (e.g. `$EDITOR <dir>`, or `code`/`xdg-open` if that is the editor) so all files in the
+  template (`template.json`, `Dockerfile`, extras) are visible. If the editor cannot
+  open directories, fall back to `template.json`.
+- `och config FILE` — opens a specific file.
+
+Missing files/dirs are created (empty file, or a template folder is an error if it does
+not exist — point the user at `och install` to seed defaults).
 
 ---
 
@@ -251,10 +293,18 @@ docker run --rm -it \
 
 - `setup[]` and the license step run as short-lived one-shot containers with the same
   labels, volumes, and env, so installed tools/skills/licenses persist.
-- Image acquisition: `full` pulls the stock opencode image (`--no-pull` honored);
-  `unity` builds from an embedded Dockerfile on `ubuntu:24.04` (glibc base + opencode
-  glibc build + Node + Editor runtime deps), tagged by a hash of the recipe so recipe
-  changes rebuild automatically; `pinEnv` lets a user pin a prebuilt image.
+- Image acquisition:
+  - If the template folder contains a Dockerfile (`image.buildOnDemand`, default on)
+    and no local image exists, `och` builds it with the **template folder as the build
+    context** (so the Dockerfile and any extra files it references are available),
+    passing `image.base` as a build arg. The image is tagged by a hash of the build
+    context (Dockerfile + referenced files + base) so recipe changes rebuild
+    automatically.
+  - Otherwise the image is pulled (`image.base`); `--no-pull` is honored.
+  - `full` has no Dockerfile, so it just pulls the stock opencode image.
+  - `unity` ships a Dockerfile on `ubuntu:24.04` (glibc base + opencode glibc build +
+    Node + Editor runtime deps).
+  - `pinEnv` lets a user pin a prebuilt image verbatim (skips build/pull).
 
 ---
 
@@ -266,15 +316,17 @@ src/och/
   Program.cs                 # dispatch
   Cli/Args.cs                # argument parsing
   Config/Paths.cs            # XDG paths, seeding, editor launch
-  Templates/Template.cs      # model + loader + ${PROJECT}/~ expansion
+  Templates/Template.cs      # folder discovery + model + loader + ${PROJECT}/~ expansion
   Templates/State.cs         # .och/state.json read/write
   Docker/Runner.cs           # docker args, run, labels, uid/gid, volumes, env
   Docker/Image.cs            # pull / build-on-demand / recipe-hash tag / pinEnv
   Commands/{Run,Install,Uninstall,Forget,Config,Version}.cs
 templates/
-  full.json
-  unity.json
-  unity.Dockerfile           # embedded resource
+  full/
+    template.json
+  unity/
+    template.json
+    Dockerfile
 scripts/
   bootstrap.sh               # curl|sh: download release binary, verify sha256, run install
 secrets.example.env
@@ -287,7 +339,8 @@ README.md
 ## 10. Implementation order
 
 1. Scaffold `src/och` (AOT csproj + source-gen JSON context).
-2. Paths + seeding (`och install` logic) with embedded default templates.
+2. Paths + seeding (`och install` logic) with default template folders baked in as
+   embedded resources and written to `~/.config/och/templates/` on install.
 3. Arg parser + dispatch + `help`/`version`.
 4. Template loader + `${PROJECT}`/`~` expansion; `.och/state.json` read/write
    (reuse / override / `--fresh`).
