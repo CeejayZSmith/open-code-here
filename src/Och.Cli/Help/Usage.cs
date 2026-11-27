@@ -33,7 +33,7 @@ public static class Usage
           config templates NAME  open a template folder
           config FILE          open a specific file
           forget [DIR]         delete .och/ in the project
-          install              seed config/templates and place the binary
+          install [--prefix DIR] [--modify-path]  seed config/templates; optionally add to PATH
           uninstall            remove the binary (see --volumes, --purge)
           version              print version
           help                 print this help

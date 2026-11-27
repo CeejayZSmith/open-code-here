@@ -1,106 +1,180 @@
 # och
 
-Run [opencode](https://opencode.ai) in a Docker container against a project directory,
-with read-only extra directories, reusable **templates** (per-project images + skills),
-and session resume. A single self-contained native binary (no .NET runtime required),
-built with .NET NativeAOT. Linux only for now.
+> Run [opencode](https://opencode.ai) inside Docker against any project directory — with isolated, reproducible environments, reusable templates, and automatic session resume.
+> One self-contained native binary. No .NET runtime required.
 
-```
-och [DIR]                  # run opencode in DIR (cwd if omitted), resuming the last session
-och DIR -d DIR2 -d DIR3    # add read-only dirs at /workspace/external/<name>
-och --template unity DIR   # use a template
-```
+`och` wraps opencode in a purpose-built container. Your project is mounted writable at
+`/workspace/main`; extra directories can be attached read-only; per-project *templates*
+provide the right image, skills, and setup steps (for example, a full Unity toolchain).
+State is kept per project, so re-running `och` picks up exactly where you left off.
 
-## Install
+---
 
-Build from source (requires the .NET 10 SDK and Docker):
+## Quickstart
+
+**Requirements:** Linux (x64 or arm64) and Docker.
 
 ```sh
+# 1. Build and install the binary (requires the .NET 10 SDK)
 dotnet publish src/Och.Cli/Och.Cli.csproj -c Release -r linux-x64 -o publish
 install -m 0755 publish/och ~/.local/bin/och
+
+# 2. Seed ~/.config/och/ (never overwrites your edits)
 och install
+
+# 3. Run opencode in the current directory
+cd ~/my-project
+och
 ```
 
-Or use the bootstrap script from a release:
+That's it. The first run pulls the opencode image and starts a session; subsequent runs in
+the same directory **resume the last session** automatically.
 
 ```sh
-curl -fsSL <release-url>/bootstrap.sh | sh
+och ~/my-project -d ~/shared          # add a read-only directory
+och --template unity ~/my-game        # use a template
+och --new                             # start a fresh session
+och --dry-run                         # print the docker command, change nothing
 ```
 
-`och install` seeds `~/.config/och/` (never overwriting existing files) and
-`--modify-path` adds `~/.local/bin` to `~/.profile` (guarded, idempotent).
+---
+
+## How it works
+
+```
+        host                                 container (--rm, runs as your UID/GID)
+  ┌──────────────────────┐               ┌──────────────────────────────────────────┐
+  │ ~/my-project         │──── rw ──────▶│ /workspace/main                           │
+  │ ~/shared             │──── ro ──────▶│ /workspace/external/shared                 │
+  │ ~/.config/och/       │               │                                           │
+  │   opencode.json      │──── ro ──────▶│ /home/opencode/.config/opencode/opencode.json
+  │   keys/              │──── ro ──────▶│ /run/och/keys                             │
+  │   secrets.env        │── env-file ──▶│ (optional)                                │
+  └──────────────────────┘               │ named volumes: opencode data/state/config │
+                                         └──────────────────────────────────────────┘
+```
+
+- Your project and externals are bind-mounted; opencode's own data lives on named volumes
+  so sessions and caches persist across runs.
+- Every container, volume, and image carries `och.managed=true` (plus
+  `och.project=<hash>`) labels, so `och uninstall --volumes` removes exactly what `och`
+  created — never by name globbing.
+- Containers run as your UID/GID, so files are never left root-owned.
+
+---
 
 ## Commands
 
 ```
-och [DIR]                    run (cwd if omitted); resumes last session if present
-och --new                    start a new session (ignore lastSession)
-och --session ID             resume a specific opencode session ID
-och DIR -d DIR2 [-d DIR3]    extra read-only dirs
-och --template NAME DIR      use a template
-och --fresh                  ignore .och state and rewrite it (clears resume pointer)
-och --no-pull                don't pull the image if missing
-och --dry-run                print the resolved docker commands and exit
-och config [templates|NAME|FILE]   edit config / a template folder / a file
-och forget [DIR]             delete .och/ in the project
-och install [--modify-path]  seed config/templates + optionally amend PATH
+och [DIR]                     run opencode (current directory if DIR is omitted)
+och DIR -d DIR2 [-d DIR3]     extra directories, mounted read-only at /workspace/external/<name>
+och --template NAME DIR       use a template (default: full)
+och --new                     start a fresh session (ignore the stored session id)
+och --session ID              resume a specific opencode session
+och --fresh                   ignore and rewrite .och state (clears the resume pointer)
+och --no-pull                 do not pull the image if it is missing
+och --dry-run                 print the resolved docker command and exit
+och config                    edit ~/.config/och/opencode.json in $EDITOR
+och config templates [NAME]   list template folders, or open one
+och config FILE               open (or create) a specific file
+och forget [DIR]              delete .och/ in the project
+och install [--prefix DIR] [--modify-path]
 och uninstall [--yes] [--volumes] [--purge]
 och version | help
 ```
 
-Exit codes: `0` ok, `1` error, `2` usage, `3` missing dependency (docker).
+**Run options:** `-d/--dir`, `-t/--template`, `--new`, `--session`, `--fresh`,
+`--no-pull`, `--dry-run`.
+
+**Exit codes:** `0` ok · `1` error · `2` usage · `3` missing dependency (docker).
+
+---
 
 ## Sessions
 
-In a project with prior state, `och` resumes the last opencode session by default.
-`och --new` starts fresh; `och --session ID` resumes a specific one. After each run the
-most recent session id is recorded in `.och/state.json` (`opencode session list
---max-count 1 --format json`) so the next run resumes it. If the id is unavailable, the
-next run simply starts a new session.
+In a directory with prior state, `och` resumes the last opencode session by default.
+After each run it records the most recent session id
+(`opencode session list --max-count 1 --format json`) in `.och/state.json`, so the next
+run picks it up. If that id is no longer available (for example the opencode data volume
+was cleared), `och` simply starts a new session.
 
-## Per-project state (`.och/`)
+- `och --new` — start fresh regardless of the stored id.
+- `och --session ID` — resume a specific session.
+- `och forget` — delete `.och/`, including the resume pointer.
+
+---
+
+## Per-project state
+
+On first run in a project, `och` creates:
 
 ```
 <project>/.och/
   state.json     # template, externals, container name, lastSession, timestamps
-  .gitignore     # contains "*"
+  .gitignore     # contains "*", so state is never committed
 ```
 
-Present → reuse stored template + externals. Flags (`-d`, `--template`) override and
-rewrite state. `och forget` deletes `.och/`.
+If `.och/state.json` exists, `och` reuses its template and read-only externals. Passing
+`-d` or `--template` overrides them and rewrites the state. `och --fresh` ignores and
+rewrites state from scratch.
 
-## Configuration (`~/.config/och/`)
+---
+
+## Configuration
+
+Everything lives in `~/.config/och/` (honouring `$XDG_CONFIG_HOME`). `och install` seeds
+defaults and **never overwrites** files you have edited.
 
 ```
-opencode.json          # opencode config, mount at /home/opencode/.config/opencode/opencode.json (ro)
-secrets.env            # optional, mounted via --env-file (mode 600)
-keys/                  # per-provider secret files, mounted ro at /run/och/keys/ (700)
-templates/<name>/      # template folders (see below)
+~/.config/och/
+  opencode.json          # opencode config, mounted read-only into the container
+  secrets.example.env    # template for the optional secrets.env
+  secrets.env            # optional; passed via --env-file (mode 600)
+  keys/                  # per-provider secret files, mounted ro at /run/och/keys/ (700)
+  templates/<name>/      # template folders
 ```
 
-Prefer `{file:/run/och/keys/NAME}` substitution in `opencode.json` over `secrets.env`:
-key files are not visible to `docker inspect`, whereas `--env-file` values are.
+### Secrets
+
+Prefer **key files** over environment variables. opencode supports
+`{file:/run/och/keys/NAME}` substitution, and key files are not visible to
+`docker inspect`. `secrets.env` (via `--env-file`) is supported as a secondary option for
+providers that read environment variables, but it is less private.
+
+```jsonc
+// ~/.config/och/opencode.json
+{
+  "provider": {
+    "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } }
+  }
+}
+```
+
+`och config` opens this file in `$VISUAL`/`$EDITOR` (falling back to `nano`/`vi`).
+
+---
 
 ## Templates
 
-A template is a folder in `~/.config/och/templates/<name>/` selected with `--template`
-(default `full`). It contains `template.json` and optionally a `Dockerfile` and extra
-files used by that template.
+A template is a folder under `~/.config/och/templates/<name>/` selected with
+`--template` (default: `full`). It holds a `template.json` and, optionally, a `Dockerfile`
+and any extra files the template needs. Templates are read from disk at run time, so you
+can add or edit them without rebuilding `och`.
 
 ```jsonc
 {
   "name": "unity",
   "image": {
     "base": "ubuntu:24.04",
-    "buildOnDemand": true,
-    "dockerfile": "Dockerfile",
-    "pinEnv": "OCH_UNITY_IMAGE"      // if set, use that env var's image verbatim
+    "buildOnDemand": true,          // build from this folder's Dockerfile when missing
+    "dockerfile": "Dockerfile",     // path within the template folder
+    "pinEnv": "OCH_UNITY_IMAGE"     // if set, use that env var's image verbatim
   },
   "mounts": [
     { "source": "${PROJECT}/Assets", "target": "/workspace/main/Assets", "readonly": false, "create": true }
   ],
   "volumes": [
-    { "name": "och-unity", "target": "/home/opencode/.local" }
+    { "name": "unity-home", "target": "/home/opencode/.local" }
   ],
   "env": ["UNITY_SERIAL", "UNITY_EMAIL"],
   "setup": [
@@ -115,38 +189,69 @@ files used by that template.
 }
 ```
 
+**Conventions**
+
 - `${PROJECT}` expands to the project directory; a leading `~` expands to `$HOME`.
-- Paths that reference extra files are relative to the template folder (the folder is the
-  Docker build context).
-- Every field is optional; unknown fields are ignored.
-- `setup[]` runs once, gated by `ifMissing` (idempotent on later runs).
-- `full` ships no Dockerfile and pulls the stock opencode image
-  (`ghcr.io/anomalyco/opencode:latest`).
+- Files referenced by the template (for example `image.dockerfile`) are relative to the
+  template folder, which is used as the Docker build context.
+- Every field is optional; unknown fields are ignored (forward compatible).
+- `setup[]` entries run once and are gated by `ifMissing` (idempotent on later runs).
+- Images built on demand are tagged by a hash of the Dockerfile and base image, so recipe
+  changes rebuild automatically. `pinEnv` lets you pin a prebuilt image verbatim.
+
+### Built-in templates
+
+| Template | Image | Notes |
+|----------|-------|-------|
+| `full`   | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. |
+| `unity`  | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, and Unity CLI dependencies; persistent editor install + license + project `Library/`. |
 
 ### Unity licensing
 
-The `unity` template targets Ubuntu 24.04 (the Unity CLI requires glibc ≥ 2.34 and
-rejects musl). Personal licensing (`unity license activate --personal --accept-eula`) is
-free for individuals and small organisations under **$200K USD** revenue + funding in the
-last 12 months; Pro is required for closed platforms. `och` ships no license and
-redistributes no Unity assets — each user activates under their own account. Editor
-installs, the resulting license, and the project `Library/` live on named volumes so they
-persist across runs. Unity CLI/license failures are warnings, not hard failures.
+The `unity` template targets Ubuntu 24.04 (the Unity CLI requires glibc ≥ 2.34 and rejects
+musl). Personal licensing (`unity license activate --personal --accept-eula`) is free for
+individuals and small organisations under **$200K USD** of revenue plus funding in the last
+12 months; Unity Pro is required for closed platforms. `och` ships no license and
+redistributes no Unity assets — each user activates under their own account, and only the
+resulting license file is persisted. Unity CLI/license failures are surfaced as warnings
+rather than hard failures, so the agent still starts.
+
+---
+
+## Uninstalling
+
+```sh
+och uninstall              # remove the binary (and the PATH block it added)
+och uninstall --purge      # also delete ~/.config/och/ (config + secrets)
+och uninstall --volumes    # also remove all Docker resources created by och (by label)
+```
+
+Destructive flags prompt for confirmation unless `--yes`. Running `och uninstall` twice is
+safe: the second run reports "nothing to remove" and exits `0`.
+
+---
 
 ## Security
 
-- Secrets stay out of argv where possible (`{file:}` key files); `secrets.env` is the
-  documented, less-private fallback.
-- Every container/volume/image carries `och.managed=true` (+ `och.project=<hash>`) labels;
-  `och uninstall --volumes` removes exactly those, never by name globbing.
-- Containers run as your UID/GID, so files aren't root-owned.
-- Mounting the Docker socket into a container grants host-daemon control; do so deliberately.
+- Secrets stay out of process arguments where possible (`{file:}` key files); `secrets.env`
+  is the documented, less-private fallback.
+- All Docker resources are labelled `och.managed=true`; cleanup never globs by name.
+- Containers run as your UID/GID, so host files are not left root-owned.
+- Mounting the Docker socket into a container grants host-daemon control — do so
+  deliberately.
+
+---
 
 ## Development
 
 ```sh
-dotnet build och.sln
-dotnet test och.sln                       # unit tests, no Docker
-OCH_TEST_DOCKER=1 dotnet test och.sln     # also run the Docker integration tests
-dotnet publish src/Och.Cli -r linux-x64 -c Release   # AOT binary
+dotnet build och.sln                                   # build
+dotnet test och.sln                                    # unit tests (no Docker)
+OCH_TEST_DOCKER=1 dotnet test och.sln                  # + real-Docker integration tests
+dotnet publish src/Och.Cli -r linux-x64 -c Release     # AOT binary
 ```
+
+**Layout:** `Och.Cli` (presentation + composition root) → `Och.Application` (use cases and
+abstractions, no I/O) ← `Och.Infrastructure` (Docker, filesystem, process adapters), plus
+`Och.Tests`. Dependencies point inward only, so the product is fully unit-testable without
+Docker. See `TASKS.md` for the implementation checklist and `PLAN.md` for the design.
