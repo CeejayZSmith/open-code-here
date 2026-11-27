@@ -25,7 +25,7 @@ public sealed class RunProjectTests
     private static Och.Application.Models.Template FullTemplate() => new()
     {
         Name = "full",
-        Image = new TemplateImage { Base = "ghcr.io/sst/opencode:latest" },
+        Image = new TemplateImage { Base = "ghcr.io/anomalyco/opencode:latest" },
         Mounts = [new TemplateMount { Source = "${PROJECT}", Target = "/workspace/main", Readonly = false }],
     };
 

@@ -8,7 +8,7 @@ public sealed class DockerArgvFormatterTests
 {
     private static ContainerRunSpec BaseSpec() => new()
     {
-        Image = "ghcr.io/sst/opencode:latest",
+        Image = "ghcr.io/anomalyco/opencode:latest",
         Name = "och-abc",
         Command = ["opencode"],
         Uid = 1000,
@@ -34,7 +34,7 @@ public sealed class DockerArgvFormatterTests
             "docker run --rm -it --user 1000:1000 -e HOME=/home/opencode -w /workspace/main --name och-abc " +
             "--label och.managed=true --label och.project=abc " +
             "-v /proj:/workspace/main -v /ext:/workspace/external/ext:ro " +
-            "ghcr.io/sst/opencode:latest opencode",
+            "ghcr.io/anomalyco/opencode:latest opencode",
             argv);
     }
 
