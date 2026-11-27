@@ -1,0 +1,17 @@
+# Secrets / local environment
+.env
+.env.*
+!.env.example
+secrets.env
+*.env.local
+
+# Key files
+keys/
+*.pem
+*.key
+
+# Editor / OS cruft
+.DS_Store
+*.swp
+.idea/
+.vscode/
