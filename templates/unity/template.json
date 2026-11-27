@@ -1,0 +1,9 @@
+{
+  "name": "unity",
+  "image": {
+    "base": "ubuntu:24.04",
+    "buildOnDemand": true,
+    "dockerfile": "Dockerfile",
+    "pinEnv": "OCH_UNITY_IMAGE"
+  }
+}

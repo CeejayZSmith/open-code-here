@@ -31,7 +31,7 @@ Non-goals (for now): Windows/macOS; non-Docker runtimes; a plugin system; a web 
 
 ## 2. Stack & distribution
 
-- **Language:** C# on **.NET 8+**, published with `PublishAot=true` → one
+- **Language:** C# on **.NET 10 LTS**, published with `PublishAot=true` → one
   self-contained native binary (users need no .NET runtime; only the build host
   needs the SDK).
 - **Structure:** a solution of three projects — `Och.Cli` (presentation + composition),
@@ -361,7 +361,7 @@ directly.
 ```
 src/
   Och.Cli/                       # presentation + composition root
-    och.csproj                   # <OutputType>Exe</OutputType>, PublishAot, references the others
+    och.csproj                   # net10.0, OutputType=Exe, PublishAot, references the others
     Program.cs                   # entry point, DI container, wiring, top-level error handling
     Parsing/CommandLine.cs       # argv -> Command record (System.CommandLine or hand-rolled)
     Parsing/Commands.cs          # RunCommand, InstallCommand, UninstallCommand, ConfigCommand, ...
@@ -513,7 +513,7 @@ The command specs (`ContainerRunSpec`, `ImageBuildSpec`, …) are plain records 
 ## 12. Constraints & assumptions
 
 - **Linux only** for now; Unity image is **Ubuntu 24.04** (may be slimmed later).
-- Build requires the .NET 8 SDK and Docker; the released binary requires only Docker.
+- Build requires the .NET 10 SDK and Docker; the released binary requires only Docker.
 - Secrets stay out of the environment where possible (`{file:}` substitution); the
   `secrets.env` fallback is documented as less private.
 - Unity CLI/license failures are **warnings**, not hard failures, so the agent still
