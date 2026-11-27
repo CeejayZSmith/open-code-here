@@ -1,0 +1,215 @@
+using Och.Application.Abstractions;
+using Och.Application.Models;
+using Och.Application.Results;
+using Och.Application.Templates;
+
+namespace Och.Application.Services;
+
+/// <summary>
+/// Ordered, idempotent run pipeline (PLAN §6, §8):
+/// resolve image -> ensure volumes -> ensure volume ownership -> setup hooks ->
+/// license -> run container. Each step reports success/skip/failure; the first failure
+/// stops the pipeline.
+/// </summary>
+public sealed class RunPipeline
+{
+    private readonly IContainerRuntime _runtime;
+    private readonly IImageRegistry _images;
+    private readonly IFileSystem _fs;
+    private readonly RunProject _runProject;
+
+    public RunPipeline(
+        IContainerRuntime runtime,
+        IImageRegistry images,
+        IFileSystem fs,
+        RunProject runProject)
+    {
+        _runtime = runtime;
+        _images = images;
+        _fs = fs;
+        _runProject = runProject;
+    }
+
+    public async Task<RunOutcome> ExecuteAsync(
+        Template template,
+        ProjectState? state,
+        RunOptions options,
+        bool allowPull,
+        CancellationToken ct = default)
+    {
+        var outcome = new RunOutcome();
+        var templateName = template.Name ?? options.TemplateName;
+
+        // 1. docker availability
+        var avail = await _runtime.IsAvailableAsync(ct);
+        if (avail.IsFailure)
+        {
+            return outcome.Add("docker", StepOutcome.Failed(avail.Error!, FailureKind.MissingDependency));
+        }
+
+        if (!avail.Value)
+        {
+            return outcome.Add("docker",
+                StepOutcome.Failed("docker daemon not reachable.", FailureKind.MissingDependency));
+        }
+
+        outcome.Add("docker", StepOutcome.Done());
+
+        // 2. image
+        var image = await _images.EnsureImageAsync(template, allowPull, ct);
+        if (image.IsFailure)
+        {
+            return outcome.Add("image", StepOutcome.Failed(image.Error!, image.FailureKind));
+        }
+
+        outcome.Add("image", StepOutcome.Done(image.Value));
+
+        // 3. volumes
+        var labels = ManagedLabels(options.ProjectDir);
+        foreach (var volume in template.Volumes)
+        {
+            var name = ProjectIdentity.VolumeName(templateName, volume.Name);
+            var volResult = await _runtime.EnsureVolumeAsync(name, labels, ct);
+            if (volResult.IsFailure)
+            {
+                return outcome.Add($"volume {volume.Name}", StepOutcome.Failed(volResult.Error!));
+            }
+        }
+
+        outcome.Add("volumes", StepOutcome.Done());
+
+        // 4. assemble the base run spec (reused by one-shot steps and the final run).
+        var specResult = _runProject.Assemble(template, state, options, image.Value);
+        if (specResult.IsFailure)
+        {
+            return outcome.Add("spec", StepOutcome.Failed(specResult.Error!, specResult.FailureKind));
+        }
+
+        var baseSpec = specResult.Value;
+
+        // 5. setup hooks
+        var setup = await RunSetupStepsAsync(template, baseSpec, templateName, ct);
+        outcome.Add("setup", setup);
+        if (setup is StepOutcome.Failure)
+        {
+            return outcome;
+        }
+
+        // 6. license (warnings only; never fatal per PLAN §12)
+        if (template.License is { } license)
+        {
+            var lic = await RunLicenseAsync(license, baseSpec, ct);
+            outcome.Add("license", lic);
+        }
+
+        // 7. dry-run stops here
+        if (options.DryRun)
+        {
+            outcome.Add("run", StepOutcome.Skipped("dry-run"));
+            return outcome;
+        }
+
+        // 8. run
+        var run = await _runtime.RunAsync(baseSpec, ct);
+        if (run.IsFailure)
+        {
+            return outcome.Add("run", StepOutcome.Failed(run.Error!, run.FailureKind));
+        }
+
+        outcome.Add("run",
+            run.Value == 0
+                ? StepOutcome.Done()
+                : StepOutcome.Failed($"opencode exited with code {run.Value}"));
+
+        return outcome;
+    }
+
+    private async Task<StepOutcome> RunSetupStepsAsync(
+        Template template,
+        ContainerRunSpec baseSpec,
+        string templateName,
+        CancellationToken ct)
+    {
+        if (template.Setup.Count == 0)
+        {
+            return StepOutcome.Skipped("none");
+        }
+
+        foreach (var step in template.Setup)
+        {
+            var spec = WithCommand(baseSpec, ["sh", "-c", step.Run], step.Env);
+            var result = await _runtime.RunOneShotAsync(spec, ct);
+            if (result.IsFailure)
+            {
+                return StepOutcome.Failed(result.Error!);
+            }
+
+            if (result.Value != 0)
+            {
+                return StepOutcome.Failed($"setup step failed (exit {result.Value}): {step.Run}");
+            }
+        }
+
+        return StepOutcome.Done();
+    }
+
+    private async Task<StepOutcome> RunLicenseAsync(LicenseSpec license, ContainerRunSpec baseSpec, CancellationToken ct)
+    {
+        var check = await _runtime.RunOneShotAsync(
+            WithCommand(baseSpec, ["sh", "-c", license.Check], null), ct);
+
+        if (check.IsSuccess && check.Value == 0)
+        {
+            return StepOutcome.Skipped("already licensed");
+        }
+
+        var activate = await _runtime.RunOneShotAsync(
+            WithCommand(baseSpec, ["sh", "-c", license.Activate], null), ct);
+
+        return activate.IsSuccess && activate.Value == 0
+            ? StepOutcome.Done("activated")
+            : StepOutcome.Skipped("activation failed (warning, continuing)");
+    }
+
+    private static ContainerRunSpec WithCommand(
+        ContainerRunSpec spec,
+        IReadOnlyList<string> command,
+        IReadOnlyDictionary<string, string>? extraEnv) =>
+        spec with
+        {
+            Command = command,
+            Interactive = false,
+            AutoRemove = true,
+            Environment = MergeEnv(spec.Environment, extraEnv),
+        };
+
+    private static IReadOnlyDictionary<string, string>? MergeEnv(
+        IReadOnlyDictionary<string, string>? a,
+        IReadOnlyDictionary<string, string>? b)
+    {
+        if (a is null || a.Count == 0)
+        {
+            return b is { Count: > 0 } ? b : null;
+        }
+
+        if (b is null || b.Count == 0)
+        {
+            return a;
+        }
+
+        var merged = new Dictionary<string, string>(a);
+        foreach (var (k, v) in b)
+        {
+            merged[k] = v;
+        }
+
+        return merged;
+    }
+
+    private static Dictionary<string, string> ManagedLabels(string projectDir) =>
+        new()
+        {
+            [RunProject.ManagedLabel] = "true",
+            [RunProject.ProjectLabel] = ProjectIdentity.Hash(projectDir),
+        };
+}
