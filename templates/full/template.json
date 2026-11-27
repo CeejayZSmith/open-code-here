@@ -1,6 +1,6 @@
 {
   "name": "full",
-  "image": { "base": "ghcr.io/sst/opencode:latest" },
+  "image": { "base": "ghcr.io/anomalyco/opencode:latest" },
   "mounts": [
     { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
   ]

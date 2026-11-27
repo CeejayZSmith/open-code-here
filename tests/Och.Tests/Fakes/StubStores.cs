@@ -16,7 +16,7 @@ public sealed class StubConfigStore : IConfigStore
         Template = template ?? new Template
         {
             Name = "full",
-            Image = new TemplateImage { Base = "ghcr.io/sst/opencode:latest" },
+            Image = new TemplateImage { Base = "ghcr.io/anomalyco/opencode:latest" },
             Mounts = [new TemplateMount { Source = "${PROJECT}", Target = "/workspace/main" }],
         };
     }

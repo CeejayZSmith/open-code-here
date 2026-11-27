@@ -59,7 +59,7 @@ public sealed class CliRunnerTests
         var argv = outw.ToString();
         Assert.StartsWith("docker run --rm -it", argv);
         Assert.Contains("-v /proj:/workspace/main", argv);
-        Assert.Contains("ghcr.io/sst/opencode:latest opencode", argv);
+        Assert.Contains("ghcr.io/anomalyco/opencode:latest opencode", argv);
         Assert.DoesNotContain("--session", argv);
     }
 

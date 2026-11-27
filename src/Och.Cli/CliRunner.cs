@@ -20,6 +20,8 @@ public sealed class CliRunner
     private readonly IStateStore _state;
     private readonly IEditor? _editor;
     private readonly IContainerRuntime? _runtime;
+    private readonly IImageRegistry? _images;
+    private readonly IClock _clock;
     private readonly TextWriter _out;
     private readonly TextWriter _err;
 
@@ -30,7 +32,9 @@ public sealed class CliRunner
         TextWriter? output = null,
         TextWriter? error = null,
         IEditor? editor = null,
-        IContainerRuntime? runtime = null)
+        IContainerRuntime? runtime = null,
+        IImageRegistry? images = null,
+        IClock? clock = null)
     {
         _fs = fs;
         _config = config;
@@ -39,6 +43,8 @@ public sealed class CliRunner
         _err = error ?? Console.Error;
         _editor = editor;
         _runtime = runtime;
+        _images = images;
+        _clock = clock ?? new SystemClock();
     }
 
     /// <summary>UID to run containers as (defaults to 1000; set from libc getuid in Program).</summary>
@@ -220,6 +226,40 @@ public sealed class CliRunner
         public Result<Unit> OpenDirectory(string path) => Result<Unit>.Ok(default);
     }
 
+    private void PersistState(string projectDir, Command.Run run, ProjectState? existing)
+    {
+        var now = _clock.UtcNow;
+        var externals = run.ExtraDirectories.Count > 0
+            ? run.ExtraDirectories
+                .Select(d => new ExternalMount
+                {
+                    Source = Path.GetFullPath(_fs.ExpandHome(d)),
+                    Target = $"/workspace/external/{Path.GetFileName(Path.GetFullPath(_fs.ExpandHome(d)).TrimEnd('/'))}",
+                    Readonly = true,
+                })
+                .ToList()
+            : (existing?.Externals ?? []).ToList();
+
+        var state = new ProjectState
+        {
+            Version = ProjectState.CurrentVersion,
+            Template = run.Template,
+            ProjectDir = projectDir,
+            Externals = externals,
+            ContainerName = ProjectIdentity.ContainerName(projectDir),
+            LastSession = existing?.LastSession,
+            CreatedAt = existing?.CreatedAt ?? now,
+            UpdatedAt = now,
+        };
+
+        _state.Save(projectDir, state);
+    }
+
+    private sealed class SystemClock : IClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+    }
+
     private int ExecuteRun(Command.Run run)
     {
         var projectDir = Path.GetFullPath(_fs.ExpandHome(run.Directory));
@@ -253,9 +293,8 @@ public sealed class CliRunner
             Gid = Gid,
         };
 
-        // Phase 2: use dry-run adapters (real Docker comes in Phase 4).
-        var runtime = new DryRunContainerRuntime();
-        var images = new DryRunImageRegistry();
+        var runtime = run.DryRun || _runtime is null ? new DryRunContainerRuntime() : _runtime;
+        var images = run.DryRun || _images is null ? new DryRunImageRegistry() : _images;
         var runProject = new RunProject(_fs, _config);
         var pipeline = new RunPipeline(runtime, images, _fs, runProject);
 
@@ -270,6 +309,10 @@ public sealed class CliRunner
         if (run.DryRun && outcome.RunSpec is { } spec)
         {
             _out.WriteLine(DockerArgvFormatter.FormatRun(spec));
+        }
+        else if (outcome.IsSuccess)
+        {
+            PersistState(projectDir, run, state);
         }
 
         if (!outcome.IsSuccess)

@@ -34,11 +34,12 @@ See `HANDOFF.md` for current progress.
 - [x] T3.5 `och install` seeds idempotently; `uninstall`/`config`/`forget` wired; seeding tests green.
 - [ ] T3.6 (deferred) `--modify-path` rc edit and binary placement (belongs with distribution, Phase 8).
 
-## Phase 4 — Docker adapters
-- [ ] T4.1 ProcessRunner (argv lists only).
-- [ ] T4.2 DockerContainerRuntime (run/build/rm/volume, labels, uid/gid, env, mounts).
-- [ ] T4.3 DockerImageRegistry (pull vs build, recipe-hash tag, pinEnv, --no-pull).
-- [ ] T4.4 Golden argv tests for `full` and `unity`.
+## Phase 4 — Docker adapters  (DONE)
+- [x] T4.1 ProcessRunner (argv lists only).
+- [x] T4.2 DockerContainerRuntime (run/build/rm/volume, labels, uid/gid, env, mounts).
+- [x] T4.3 DockerImageRegistry (pull vs build, recipe-hash tag, pinEnv, --no-pull).
+- [x] T4.4 Golden argv tests for `full` and `unity`; opt-in real-Docker integration tests pass.
+- Stock image corrected to `ghcr.io/anomalyco/opencode:latest`.
 
 ## Phase 5 — Run pipeline
 - [ ] T5.1 Ordered pipeline steps with success/skip/failure.
