@@ -25,10 +25,6 @@
       "ifMissing": "command -v unity",
       "run": "curl -fsSL https://unity.com/install.sh | bash",
       "env": { "UNITY_CLI_SKIP_SETUP": "1" }
-    },
-    {
-      "ifMissing": "test -d $HOME/.config/opencode/skills/unity",
-      "run": "npx -y skills add Unity-Technologies/skills -a opencode -g"
     }
   ],
   "license": {
