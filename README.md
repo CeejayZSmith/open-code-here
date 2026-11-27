@@ -15,14 +15,10 @@ State is kept per project, so re-running `och` picks up exactly where you left o
 **Requirements:** Linux (x64 or arm64) and Docker.
 
 ```sh
-# 1. Build and install the binary (requires the .NET 10 SDK)
-dotnet publish src/Och.Cli/Och.Cli.csproj -c Release -r linux-x64 -o publish
-install -m 0755 publish/och ~/.local/bin/och
+# Install (downloads the release binary, verifies its checksum, and seeds config)
+curl -fsSL https://raw.githubusercontent.com/ceejayzsmith/open-code-here/main/scripts/bootstrap.sh | sh
 
-# 2. Seed ~/.config/och/ (never overwrites your edits)
-och install
-
-# 3. Run opencode in the current directory
+# Run opencode in the current directory
 cd ~/my-project
 och
 ```
@@ -36,6 +32,19 @@ och --template unity ~/my-game        # use a template
 och --new                             # start a fresh session
 och --dry-run                         # print the docker command, change nothing
 ```
+
+<details>
+<summary>Build from source</summary>
+
+Requires the .NET 10 SDK.
+
+```sh
+dotnet publish src/Och.Cli/Och.Cli.csproj -c Release -r linux-x64 -o publish
+install -m 0755 publish/och ~/.local/bin/och
+och install
+```
+
+</details>
 
 ---
 
