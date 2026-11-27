@@ -120,7 +120,7 @@ Follow `TASKS.md`. Order:
 - `Result<T>` over exceptions for expected failures; exceptions only for programmer errors.
 - All subprocess argv construction in Infrastructure, passed as argument lists (never shell strings).
 - Source-generated `JsonSerializerContext`; `JsonUnmappedMemberHandling.Skip` on models.
-- Idempotency everywhere; seeding never overwrites; destructive ops need `--yes`/prompt.
+- Idempotency everywhere; built-in templates track the binary (overwritten), user config is create-only; destructive ops need `--yes`/prompt.
 - Every container/volume/image gets `och.managed=true` (+ `och.project=<hash>`) labels;
   uninstall filters by label, never by name glob.
 - Conventional commits.

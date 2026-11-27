@@ -84,7 +84,10 @@ public interface IConfigStore
     string KeysDirectory { get; }
     string TemplatesDirectory { get; }
 
-    /// <summary>Create missing config/templates/secrets, never overwriting existing files.</summary>
+    /// <summary>
+    /// Seed config/templates/secrets. Built-in templates always track the binary (overwritten
+    /// when changed); other files such as <c>opencode.json</c> are only created when missing.
+    /// </summary>
     Result<SeedReport> SeedDefaults(bool onlyIfMissing = true);
 }
 
