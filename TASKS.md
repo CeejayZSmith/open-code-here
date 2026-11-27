@@ -16,11 +16,15 @@ See `HANDOFF.md` for current progress.
 - [x] T1.4 `RunProject` use case (+ `RunPipeline` step orchestration, `SessionResolver`, `ProjectIdentity`).
 - [x] T1.5 Unit tests with fakes (16 passing).
 
-## Phase 2 — CLI + dry-run (no Docker)
-- [ ] T2.1 argv parser -> command records.
-- [ ] T2.2 dispatch, exit-code mapping, help/version.
-- [ ] T2.3 fake runtime wiring; `--dry-run` argv golden test (`full`).
-- [ ] T2.4 arg validation -> exit 2.
+## Phase 2 — CLI + dry-run (no Docker)  (DONE)
+- [x] T2.1 argv parser -> command records (`Cli/Parsing/CommandLine.cs`, `Commands.cs`).
+- [x] T2.2 dispatch, exit-code mapping, help/version (`CliRunner`, `ExitCodes`, `Help/Usage`).
+- [x] T2.3 fake runtime wiring; `--dry-run` argv golden tests (`full`, resume vs fresh).
+- [x] T2.4 arg validation -> exit 2.
+
+> Note: `PhysicalFileSystem`, `JsonConfigStore`, `JsonStateStore` were pulled forward
+> from Phase 3 to make `--dry-run` run against real config/state files. Seeding is a
+> stub (T3.4 still pending).
 
 ## Phase 3 — Infrastructure / Io
 - [ ] T3.1 XDG paths, atomic write, chmod, `~`/`${PROJECT}` expansion.

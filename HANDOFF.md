@@ -13,9 +13,14 @@ binary. **Full spec is `PLAN.md` — read all of it before coding.**
 
 ## Current status
 
-- **Phase 0 (scaffold) is written** but has **never been compiled** because the sandbox
-  could not run `dotnet build` (see "Environment blocker" below).
-- Phase 1+ not started. Task breakdown lives in `TASKS.md` (in the repo, so it persists).
+- **Phase 0 (scaffold) DONE and now compiles** on .NET 10 (SDK 10.0.404): `dotnet build och.sln` succeeds.
+- **Phase 1 (Application core) DONE** — Result types, models, abstractions, `RunProject`,
+  `RunPipeline`, `SessionResolver`, `ProjectIdentity`, source-gen JSON. 16 unit tests green.
+- **Phase 2 (CLI + dry-run) DONE** — hand-rolled parser, dispatch, exit codes, help/version,
+  and `och --dry-run` prints the resolved `docker run` argv. 38 tests green.
+  `PhysicalFileSystem`/`JsonConfigStore`/`JsonStateStore` were pulled forward from Phase 3.
+- Next: **Phase 3** (finish seeding, editor launcher, install), then **Phase 4** (real Docker).
+- Task breakdown lives in `TASKS.md` (in the repo, so it persists).
 
 ### What exists on disk (Phase 0)
 

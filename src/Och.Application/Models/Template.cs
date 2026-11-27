@@ -12,14 +12,14 @@ public sealed record Template
 
     public TemplateImage Image { get; init; } = new();
 
-    public IReadOnlyList<TemplateMount> Mounts { get; init; } = [];
+    public IReadOnlyList<TemplateMount>? Mounts { get; init; }
 
-    public IReadOnlyList<TemplateVolume> Volumes { get; init; } = [];
+    public IReadOnlyList<TemplateVolume>? Volumes { get; init; }
 
     /// <summary>Environment variable names to forward from the host into the container.</summary>
-    public IReadOnlyList<string> Env { get; init; } = [];
+    public IReadOnlyList<string>? Env { get; init; }
 
-    public IReadOnlyList<SetupStep> Setup { get; init; } = [];
+    public IReadOnlyList<SetupStep>? Setup { get; init; }
 
     public LicenseSpec? License { get; init; }
 

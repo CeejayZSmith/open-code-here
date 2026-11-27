@@ -1,3 +1,5 @@
+using Och.Application.Models;
+
 namespace Och.Application.Results;
 
 /// <summary>
@@ -55,6 +57,9 @@ public sealed class RunOutcome
         _steps.FirstOrDefault(s => s.Outcome is StepOutcome.Failure).Outcome is StepOutcome.Failure f
             ? $"{_steps.First(s => s.Outcome is StepOutcome.Failure).Name}: {f.Reason}"
             : null;
+
+    /// <summary>The assembled run spec, when the pipeline reached assembly (used by --dry-run).</summary>
+    public ContainerRunSpec? RunSpec { get; set; }
 
     public RunOutcome Add(string name, StepOutcome outcome)
     {

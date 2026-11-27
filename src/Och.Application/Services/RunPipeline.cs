@@ -66,7 +66,7 @@ public sealed class RunPipeline
 
         // 3. volumes
         var labels = ManagedLabels(options.ProjectDir);
-        foreach (var volume in template.Volumes)
+        foreach (var volume in template.Volumes ?? [])
         {
             var name = ProjectIdentity.VolumeName(templateName, volume.Name);
             var volResult = await _runtime.EnsureVolumeAsync(name, labels, ct);
@@ -86,6 +86,7 @@ public sealed class RunPipeline
         }
 
         var baseSpec = specResult.Value;
+        outcome.RunSpec = baseSpec;
 
         // 5. setup hooks
         var setup = await RunSetupStepsAsync(template, baseSpec, templateName, ct);
@@ -130,12 +131,12 @@ public sealed class RunPipeline
         string templateName,
         CancellationToken ct)
     {
-        if (template.Setup.Count == 0)
+        if (template.Setup is not { Count: > 0 })
         {
             return StepOutcome.Skipped("none");
         }
 
-        foreach (var step in template.Setup)
+        foreach (var step in template.Setup ?? [])
         {
             var spec = WithCommand(baseSpec, ["sh", "-c", step.Run], step.Env);
             var result = await _runtime.RunOneShotAsync(spec, ct);

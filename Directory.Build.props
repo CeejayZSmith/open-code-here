@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Linux-only product: platform guards on Linux APIs are always satisfied. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
