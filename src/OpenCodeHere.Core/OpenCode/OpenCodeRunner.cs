@@ -212,6 +212,7 @@ public sealed class OpenCodeRunner(
             {
                 OpencodeConfigPath = template.OpencodeConfig ?? user.OpencodeConfigPath,
                 KeysDirectory = template.KeysDirectory ?? user.KeysDirectory,
+                SecretsEnvPath = template.EnvFile ?? user.SecretsEnvPath,
             };
 
     /// <summary>Picks the template and persists a switch once the user agrees to it.</summary>
