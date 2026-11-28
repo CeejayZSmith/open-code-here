@@ -39,7 +39,7 @@ public sealed class CliApplication
         return this;
     }
 
-    /// <summary>Routes <c>och</c>, <c>och DIR</c>, and <c>och COMMAND ...</c> and maps failures to exit codes.</summary>
+    /// <summary>Routes <c>och</c> and <c>och COMMAND ...</c> and maps failures to exit codes.</summary>
     public async Task<int> RunAsync(string[] args, CommandContext context)
     {
         AddHelpCommand();
@@ -49,7 +49,7 @@ public sealed class CliApplication
         {
             return args.Length == 0
                 ? ShowHelp(context.Out)
-                : Fail(context.Err, $"unknown command '{args[0]}'");
+                : Fail(context.Err, $"unknown command '{args[0]}' (project directories are passed with --project-directory)");
         }
 
         try
@@ -81,12 +81,11 @@ public sealed class CliApplication
         var @default = Default;
         if (@default is not null)
         {
-            var argument = @default.ArgumentHelp is null ? string.Empty : " [dir]";
-            writer.WriteLine($"usage: {Name} [options]{argument}");
+            writer.WriteLine($"usage: {Name} [options]");
             foreach (var (name, help) in @default.Options)
             {
                 var label = @default.TakesValue(name) ? $"--{name} VALUE" : $"--{name}";
-                writer.WriteLine($"  {label,-22} {help}");
+                writer.WriteLine($"  {label,-26} {help}");
             }
 
             writer.WriteLine(string.Empty);
@@ -118,6 +117,9 @@ public sealed class CliApplication
             {
                 return (command, args[1..]);
             }
+
+            // A bare word is not a directory any more: project directories are explicit.
+            return (null, []);
         }
 
         return Default is null ? (null, []) : (Default, args);

@@ -18,9 +18,6 @@ public sealed class CommandBuilder
 
     public string Description { get; }
 
-    /// <summary>The help for the single positional argument, or <c>null</c> if none.</summary>
-    public string? ArgumentHelp { get; private set; }
-
     public IReadOnlyList<string> Aliases => _aliases;
 
     internal IReadOnlyList<(string Name, string Help)> Options => [.. _flags, .. _options];
@@ -31,21 +28,14 @@ public sealed class CommandBuilder
 
     public static CommandBuilder Create(string name, string description) => new(name, description);
 
-    /// <summary>Makes <c>och</c> and <c>och DIR</c> route here.</summary>
+    /// <summary>Makes <c>och</c> with no command route here.</summary>
     public CommandBuilder AsDefault()
     {
         IsDefault = true;
         return this;
     }
 
-    public CommandBuilder WithArgument(string help)
-    {
-        ArgumentHelp = help;
-        return this;
-    }
-
-    public CommandBuilder WithFlag(string name, string help)
-    {
+    public CommandBuilder WithFlag(string name, string help)    {
         _flags.Add((name, help));
         return this;
     }
@@ -107,10 +97,6 @@ public sealed class CommandBuilder
             {
                 throw new UsageException($"unknown option '{token}'{Environment.NewLine}usage: {Usage()}");
             }
-            else if (parsed.Positional is null)
-            {
-                parsed.Positional = token;
-            }
             else
             {
                 throw new UsageException($"unexpected argument '{token}'{Environment.NewLine}usage: {Usage()}");
@@ -124,7 +110,6 @@ public sealed class CommandBuilder
     {
         var flags = string.Concat(_flags.Select(f => $" [--{f.Name}]"))
             + string.Concat(_options.Select(o => $" [--{o.Name} VALUE]"));
-        var argument = ArgumentHelp is null ? string.Empty : " [dir]";
-        return $"{Name}{flags}{argument}";
+        return $"{Name}{flags}";
     }
 }
