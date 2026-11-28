@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <!-- Shipped built-in templates, installed into the data dir on first run. -->
-    <EmbeddedResource Include="..\..\templates\**\*" LogicalName="templates/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates\**\*" LogicalName="templates/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
