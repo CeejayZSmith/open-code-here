@@ -6,18 +6,9 @@
     "dockerfile": "Dockerfile",
     "pinEnv": "OCH_DOTNET_IMAGE"
   },
-  "project": {
-    "manageGitIgnore": true,
-    "shared": [
-      { "path": "src" }
-    ],
-    "private": [
-      "bin",
-      "obj",
-      "TestResults",
-      "artifacts"
-    ]
-  },
+  "mounts": [
+    { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
+  ],
   "volumes": [
     { "name": "nuget",          "target": "/home/opencode/.nuget" },
     { "name": "opencode-data",  "target": "/home/opencode/.local/share/opencode" },
