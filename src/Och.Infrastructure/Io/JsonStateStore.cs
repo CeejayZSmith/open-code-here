@@ -26,7 +26,7 @@ public sealed class JsonStateStore : IStateStore
         return Path.Combine(_fs.DataDirectory, "och", "projects", hash);
     }
 
-    public string LegacyStateDirectory(string projectDir) => Path.Combine(projectDir, ".och");
+    private static string LegacyStateDirectory(string projectDir) => Path.Combine(projectDir, ".och");
 
     public Result<ProjectState?> Load(string projectDir)
     {

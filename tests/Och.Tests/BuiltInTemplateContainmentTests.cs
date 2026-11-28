@@ -15,8 +15,10 @@ public sealed class BuiltInTemplateContainmentTests
 {
     private static readonly string OchData = new FakeFileSystem().DataDirectory;
 
-    public static IEnumerable<object[]> Templates() =>
-        new[] { "full", "unity", "dotnet" }.Select(name => new object[] { name });
+    private static readonly object[][] TemplateRows =
+        new[] { "full", "unity", "dotnet" }.Select(name => new object[] { name }).ToArray();
+
+    public static IEnumerable<object[]> Templates() => TemplateRows;
 
     private static Template Load(string name)
     {

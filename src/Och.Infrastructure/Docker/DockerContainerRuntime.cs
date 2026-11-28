@@ -92,7 +92,7 @@ public sealed class DockerContainerRuntime : IContainerRuntime
             : Result<bool>.Fail(result.Error!, result.FailureKind);
     }
 
-    public async Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default)
+    public async Task<Result<Unit>> CopyVolumeAsync(string source, string destination, CancellationToken ct = default)
     {
         // A throwaway root container with both volumes mounted: copy contents (and dotfiles)
         // of the old volume into the new one. cp -a preserves ownership/modes.
@@ -105,8 +105,8 @@ public sealed class DockerContainerRuntime : IContainerRuntime
             AutoRemove = true,
             Mounts =
             [
-                new ContainerMount { VolumeName = from, Target = "/from" },
-                new ContainerMount { VolumeName = to, Target = "/to" },
+                new ContainerMount { VolumeName = source, Target = "/from" },
+                new ContainerMount { VolumeName = destination, Target = "/to" },
             ],
             Command = ["sh", "-c", "cp -a /from/. /to/ || { status=$?; [ $status -eq 1 ] && [ -z \"$(ls -A /from)\" ] && exit 0; exit $status; }"],
         };
@@ -119,7 +119,7 @@ public sealed class DockerContainerRuntime : IContainerRuntime
 
         return result.Value == 0
             ? Result<Unit>.Ok(default)
-            : Result<Unit>.Fail($"docker volume copy {from} -> {to} failed (exit {result.Value})");
+            : Result<Unit>.Fail($"docker volume copy {source} -> {destination} failed (exit {result.Value})");
     }
 
     public async Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(
