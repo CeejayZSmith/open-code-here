@@ -244,6 +244,40 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public async Task Destroy_RemovesContainerOnlyByDefault()
+    {
+        var result = await Runner().DestroyAsync("/project", removeVolumes: false, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _runtime.RemoveCount);
+        Assert.Equal(0, _runtime.RemoveVolumeCount);
+        Assert.Contains("Removed container", _writer.Out.ToString());
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task Destroy_WithVolumes_RemovesVolumeToo()
+    {
+        var result = await Runner().DestroyAsync("/project", removeVolumes: true, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _runtime.RemoveVolumeCount);
+        Assert.Contains("Removed volume", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public async Task Destroy_UninitializedProject_IsRefused()
+    {
+        _projects.Initialized = false;
+
+        var result = await Runner().DestroyAsync("/project", removeVolumes: true, CancellationToken.None);
+
+        Assert.Equal(FailureKind.NotInitialized, result.Failure!.Value.Kind);
+        Assert.Equal(0, _runtime.RemoveCount);
+        Assert.Equal(0, _runtime.RemoveVolumeCount);
+    }
+
+    [Fact]
     public async Task NonZeroExit_IsFailure()
     {
         _runtime.ExitCode = 1;

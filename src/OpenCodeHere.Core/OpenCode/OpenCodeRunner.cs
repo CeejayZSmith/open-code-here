@@ -76,6 +76,81 @@ public sealed class OpenCodeRunner(
         bool rebuild,
         CancellationToken cancellationToken)
     {
+        var run = await PrepareAsync(directory, template, allowSwitch, noCache: rebuild, cancellationToken);
+        if (!run.IsSuccess)
+        {
+            return run.Failure!.Value;
+        }
+
+        var openCodeRun = run.Value!;
+        if (dryRun)
+        {
+            output.WriteLine(string.Join(' ', runtime.Describe(openCodeRun).Select(Quote)));
+            return 0;
+        }
+
+        if (rebuild)
+        {
+            var removed = await runtime.RemoveContainerAsync(openCodeRun, cancellationToken);
+            if (!removed.IsSuccess)
+            {
+                return removed.Failure!.Value;
+            }
+        }
+
+        var ownership = await runtime.EnsureVolumeOwnedAsync(openCodeRun, cancellationToken);
+        if (!ownership.IsSuccess)
+        {
+            return ownership.Failure!.Value;
+        }
+
+        return await runtime.RunInteractiveAsync(openCodeRun, cancellationToken);
+    }
+
+    /// <summary>
+    /// Removes the project's container, optionally its volume too. Leaves <c>.och/</c> alone,
+    /// so the same project can be recreated with a fresh container.
+    /// </summary>
+    public async Task<Result<int>> DestroyAsync(string? directory, bool removeVolumes, CancellationToken cancellationToken)
+    {
+        var run = await PrepareAsync(directory, template: null, allowSwitch: false, noCache: false, cancellationToken);
+        if (!run.IsSuccess)
+        {
+            return run.Failure!.Value;
+        }
+
+        var openCodeRun = run.Value!;
+
+        var removed = await runtime.RemoveContainerAsync(openCodeRun, cancellationToken);
+        if (!removed.IsSuccess)
+        {
+            return removed.Failure!.Value;
+        }
+
+        output.WriteLine($"Removed container '{openCodeRun.ContainerName}'.");
+
+        if (removeVolumes)
+        {
+            var volume = await runtime.RemoveVolumeAsync(openCodeRun, cancellationToken);
+            if (!volume.IsSuccess)
+            {
+                return volume.Failure!.Value;
+            }
+
+            output.WriteLine($"Removed volume '{openCodeRun.VolumeName}'.");
+        }
+
+        return 0;
+    }
+
+    /// <summary>Loads the project, resolves its template, builds its image, and builds the run.</summary>
+    private async Task<Result<OpenCodeRun>> PrepareAsync(
+        string? directory,
+        string? template,
+        bool allowSwitch,
+        bool noCache,
+        CancellationToken cancellationToken)
+    {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
         {
@@ -102,14 +177,14 @@ public sealed class OpenCodeRunner(
         var resolved = selected.Value is null ? null : templates.Find(selected.Value)!;
         var image = resolved is null
             ? Result<string?>.Ok(null)
-            : await images.EnsureImageAsync(resolved, noCache: rebuild, cancellationToken);
+            : await images.EnsureImageAsync(resolved, noCache, cancellationToken);
 
         if (!image.IsSuccess)
         {
             return image.Failure!.Value;
         }
 
-        var run = new OpenCodeRun
+        return new OpenCodeRun
         {
             Image = image.Value ?? OpenCodeRun.DefaultImage,
             ProjectDirectory = projectDirectory,
@@ -123,29 +198,6 @@ public sealed class OpenCodeRunner(
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
             },
         };
-
-        if (dryRun)
-        {
-            output.WriteLine(string.Join(' ', runtime.Describe(run).Select(Quote)));
-            return 0;
-        }
-
-        if (rebuild)
-        {
-            var removed = await runtime.RemoveContainerAsync(run, cancellationToken);
-            if (!removed.IsSuccess)
-            {
-                return removed.Failure!.Value;
-            }
-        }
-
-        var ownership = await runtime.EnsureVolumeOwnedAsync(run, cancellationToken);
-        if (!ownership.IsSuccess)
-        {
-            return ownership.Failure!.Value;
-        }
-
-        return await runtime.RunInteractiveAsync(run, cancellationToken);
     }
 
     /// <summary>A template's opencode.json and keys replace the user-level ones.</summary>

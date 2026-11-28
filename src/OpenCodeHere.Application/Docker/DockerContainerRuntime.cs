@@ -37,6 +37,15 @@ public sealed class DockerContainerRuntime : IContainerRuntime
                 : Result<bool>.Fail(Failure.Generic($"could not remove container '{run.ContainerName}': {result.StdErr.Trim()}"));
         }, cancellationToken);
 
+    public Task<Result<bool>> RemoveVolumeAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
+        Task.Run(() =>
+        {
+            var result = ProcessRunner.Run(["docker", "volume", "rm", run.VolumeName]);
+            return result.ExitCode == 0
+                ? Result<bool>.Ok(true)
+                : Result<bool>.Fail(Failure.Generic($"could not remove volume '{run.VolumeName}': {result.StdErr.Trim()}"));
+        }, cancellationToken);
+
     private static bool DockerAvailable()
     {
         try

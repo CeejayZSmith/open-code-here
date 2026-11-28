@@ -73,6 +73,14 @@ internal sealed class FakeRuntime : IContainerRuntime
         RemoveCount++;
         return Task.FromResult(Result<bool>.Ok(true));
     }
+
+    public int RemoveVolumeCount { get; private set; }
+
+    public Task<Result<bool>> RemoveVolumeAsync(OpenCodeRun run, CancellationToken cancellationToken)
+    {
+        RemoveVolumeCount++;
+        return Task.FromResult(Result<bool>.Ok(true));
+    }
 }
 
 internal sealed class FakeTemplates : ITemplateStore

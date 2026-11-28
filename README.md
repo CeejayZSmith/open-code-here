@@ -36,6 +36,8 @@ always passed explicitly with `--project-directory`; a bare path is rejected.
 | `och --project-directory DIR` | run a specific project directory        |
 | `och --template T` | run with a built-in template (see below)         |
 | `och rebuild`    | rebuild the image and container, then run          |
+| `och destroy`    | remove the project's container                     |
+| `och destroy --volumes` | also remove the project volume (deletes data) |
 | `och --dry-run`  | print the docker command that would run, then exit |
 | `och version`    | print version                                      |
 | `och help`       | print help                                         |
