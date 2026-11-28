@@ -6,22 +6,11 @@ using Och.Core.Results;
 
 namespace Och.Tests;
 
-internal sealed class FakeProjectStore(Project? project = null) : IProjectStore
+internal sealed class FakeProjectStore : IProjectStore
 {
-    public Project? Saved { get; private set; }
-
-    public Project Project { get; } = project ?? new Project(
-        "/project",
-        new ProjectConfig { ProjectId = "abc" },
-        new ProjectState());
+    public Project Project { get; } = new("/project", new ProjectConfig { ProjectId = "abc" });
 
     public Result<Project> Open(string projectDirectory) => Result<Project>.Ok(Project);
-
-    public Result<bool> SaveState(Project project, ProjectState state)
-    {
-        Saved = project with { State = state };
-        return Result<bool>.Ok(true);
-    }
 }
 
 internal sealed class FakeConfigStore : IOchConfigStore
@@ -33,21 +22,13 @@ internal sealed class FakeConfigStore : IOchConfigStore
 
 internal sealed class FakeRuntime : IContainerRuntime
 {
-    public OpenCodeRun? Described { get; private set; }
-
     public OpenCodeRun? Ran { get; private set; }
 
     public int ExitCode { get; set; }
 
-    public string? LatestSession { get; set; }
-
     public Result<bool> OwnershipResult { get; set; } = Result<bool>.Ok(true);
 
-    public IReadOnlyList<string> Describe(OpenCodeRun run)
-    {
-        Described = run;
-        return ["docker", "run", "image", "arg with space"];
-    }
+    public IReadOnlyList<string> Describe(OpenCodeRun run) => ["docker", "run", "image", "arg with space"];
 
     public Task<Result<bool>> EnsureVolumeOwnedAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
         Task.FromResult(OwnershipResult);
@@ -57,14 +38,10 @@ internal sealed class FakeRuntime : IContainerRuntime
         Ran = run;
         return Task.FromResult(ExitCode);
     }
-
-    public Task<string?> CaptureLatestSessionAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
-        Task.FromResult(LatestSession);
 }
 
 public sealed class OpenCodeRunnerTests
 {
-    private readonly FakeProjectStore _projects = new();
     private readonly FakeConfigStore _config = new();
     private readonly FakeRuntime _runtime = new();
     private readonly FakeEnvironment _environment = new();
@@ -75,15 +52,16 @@ public sealed class OpenCodeRunnerTests
     {
         _files.Directories.Add("/project");
         _files.Directories.Add("/project/.och");
+        _environment.Variables["TERM"] = "screen";
     }
 
     private OpenCodeRunner Runner() =>
-        new(_projects, _config, _runtime, _environment, _files, _writer);
+        new(new FakeProjectStore(), _config, _runtime, _environment, _files, _writer);
 
     [Fact]
     public async Task MissingDirectory_IsUsageFailure()
     {
-        var result = await Runner().RunAsync("/missing", false, false, CancellationToken.None);
+        var result = await Runner().RunAsync("/missing", dryRun: false, CancellationToken.None);
 
         Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
     }
@@ -91,7 +69,7 @@ public sealed class OpenCodeRunnerTests
     [Fact]
     public async Task DryRun_PrintsQuotedCommandAndDoesNotRun()
     {
-        var result = await Runner().RunAsync("/project", false, true, CancellationToken.None);
+        var result = await Runner().RunAsync("/project", dryRun: true, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Null(_runtime.Ran);
@@ -99,37 +77,29 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
-    public async Task SuccessfulRun_SavesCapturedSession()
+    public async Task Run_BuildsRunFromProjectAndHost()
     {
         _runtime.ExitCode = 0;
-        _runtime.LatestSession = "ses_new";
 
-        var result = await Runner().RunAsync("/project", false, false, CancellationToken.None);
+        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("ses_new", _projects.Saved!.State.LastSession);
+        var run = _runtime.Ran!;
+        Assert.Equal(ProjectId.ContainerName("abc"), run.ContainerName);
+        Assert.Equal(ProjectId.VolumeName("abc"), run.VolumeName);
+        Assert.Equal(1000, run.Uid);
+        Assert.Equal("screen", run.Environment["TERM"]);
     }
 
     [Fact]
-    public async Task Resume_PassesStoredSession()
+    public async Task NonZeroExit_IsFailure()
     {
-        var project = new Project("/project", new ProjectConfig { ProjectId = "abc" }, new ProjectState { LastSession = "ses_old" });
-        var runner = new OpenCodeRunner(new FakeProjectStore(project), _config, _runtime, _environment, _files, _writer);
+        _runtime.ExitCode = 1;
 
-        await runner.RunAsync("/project", false, false, CancellationToken.None);
+        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
 
-        Assert.Equal("ses_old", _runtime.Ran!.SessionId);
-    }
-
-    [Fact]
-    public async Task NewSession_DoesNotResume()
-    {
-        var project = new Project("/project", new ProjectConfig { ProjectId = "abc" }, new ProjectState { LastSession = "ses_old" });
-        var runner = new OpenCodeRunner(new FakeProjectStore(project), _config, _runtime, _environment, _files, _writer);
-
-        await runner.RunAsync("/project", true, false, CancellationToken.None);
-
-        Assert.Null(_runtime.Ran!.SessionId);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
     }
 
     [Fact]
@@ -137,7 +107,7 @@ public sealed class OpenCodeRunnerTests
     {
         _runtime.OwnershipResult = Failure.MissingDependency("no docker");
 
-        var result = await Runner().RunAsync("/project", false, false, CancellationToken.None);
+        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
 
         Assert.Equal(FailureKind.MissingDependency, result.Failure!.Value.Kind);
         Assert.Null(_runtime.Ran);

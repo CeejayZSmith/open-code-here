@@ -9,8 +9,8 @@ och                 # run opencode for the current directory
 och ~/code/project  # run opencode for a specific directory, from anywhere
 ```
 
-Run it again and it **resumes the last session**. The project directory is mounted
-read-write; nothing else on the host is.
+Run it again and it opens a fresh session in the same container and volume. The project
+directory is mounted read-write; nothing else on the host is.
 
 ## Quickstart
 
@@ -23,8 +23,7 @@ dotnet run --project src/Och.Host -- ~/code/project
 
 | Command          | Description                                        |
 |------------------|----------------------------------------------------|
-| `och [DIR]`      | run opencode (default command), resuming the last session |
-| `och --new`      | start a fresh session                              |
+| `och [DIR]`      | run opencode (default command)                     |
 | `och --dry-run`  | print the docker command that would run, then exit |
 | `och version`    | print version                                      |
 | `och help`       | print help                                         |
@@ -41,11 +40,12 @@ environment state and is **never committed** — `och` writes a `.och/.gitignore
 <project>/.och/
   .gitignore     # "*"
   config.json    # version + random projectId (generated once, machine-local)
-  state.json     # lastSession
 ```
 
 Each machine gets its own `projectId`, so a checkout shared between machines gets its own
-container and volume per machine. Session ids never travel between machines.
+container and volume per machine. `och` never writes back after the first run, so nothing
+depends on opencode exiting cleanly; sessions live in the volume and are switched from
+inside opencode.
 
 ## Config and secrets
 

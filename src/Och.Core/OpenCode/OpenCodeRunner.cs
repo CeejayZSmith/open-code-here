@@ -1,9 +1,7 @@
-using System.Text.Json;
 using Och.Core.Abstractions;
 using Och.Core.Config;
 using Och.Core.Projects;
 using Och.Core.Results;
-using Och.Core.Sessions;
 
 namespace Och.Core.OpenCode;
 
@@ -16,11 +14,7 @@ public sealed class OpenCodeRunner(
     IFileSystem fileSystem,
     ICliWriter output)
 {
-    public async Task<Result<bool>> RunAsync(
-        string? directory,
-        bool newSession,
-        bool dryRun,
-        CancellationToken cancellationToken)
+    public async Task<Result<int>> RunAsync(string? directory, bool dryRun, CancellationToken cancellationToken)
     {
         var projectDirectory = Path.GetFullPath(directory ?? environment.CurrentDirectory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -35,10 +29,6 @@ public sealed class OpenCodeRunner(
         }
 
         var project = opened.Value!;
-
-        var sessionId = SessionResolver.Resolve(null, project.State, newSession);
-        var secrets = config.Ensure();
-
         var run = new OpenCodeRun
         {
             Image = OpenCodeRun.DefaultImage,
@@ -47,8 +37,7 @@ public sealed class OpenCodeRunner(
             VolumeName = project.VolumeName,
             Uid = environment.Uid,
             Gid = environment.Gid,
-            SessionId = sessionId,
-            Secrets = secrets,
+            Secrets = config.Ensure(),
             Environment = new Dictionary<string, string>
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
@@ -58,7 +47,7 @@ public sealed class OpenCodeRunner(
         if (dryRun)
         {
             output.WriteLine(string.Join(' ', runtime.Describe(run).Select(Quote)));
-            return Result<bool>.Ok(true);
+            return 0;
         }
 
         var ownership = await runtime.EnsureVolumeOwnedAsync(run, cancellationToken);
@@ -67,17 +56,7 @@ public sealed class OpenCodeRunner(
             return ownership.Failure!.Value;
         }
 
-        var exitCode = await runtime.RunInteractiveAsync(run, cancellationToken);
-
-        if (exitCode == 0 && await runtime.CaptureLatestSessionAsync(run, cancellationToken) is { } latest)
-        {
-            if (!projects.SaveState(project, project.State with { LastSession = latest }).IsSuccess)
-            {
-                output.WriteError($"warning: could not save session {latest}");
-            }
-        }
-
-        return Result<bool>.Ok(exitCode == 0);
+        return await runtime.RunInteractiveAsync(run, cancellationToken);
     }
 
     /// <summary>Quotes an argument for a POSIX shell, leaving ordinary tokens bare.</summary>
@@ -85,24 +64,4 @@ public sealed class OpenCodeRunner(
         value.Length > 0 && value.All(c => char.IsLetterOrDigit(c) || "-_./:=@,+".Contains(c, StringComparison.Ordinal))
             ? value
             : $"'{value.Replace("'", "'\\''", StringComparison.Ordinal)}'";
-
-    /// <summary>Extracts the first session <c>id</c> from <c>opencode session list --format json</c>.</summary>
-    public static string? ParseSessionId(string json)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind == JsonValueKind.Array && document.RootElement.GetArrayLength() > 0)
-            {
-                document.RootElement[0].TryGetProperty("id", out var id);
-                return id.ValueKind == JsonValueKind.String ? id.GetString() : null;
-            }
-
-            return null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
 }

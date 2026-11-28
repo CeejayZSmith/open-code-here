@@ -66,24 +66,6 @@ public static class DockerArgvBuilder
         argv.Add("opencode");
         argv.Add(run.Image);
 
-        if (run.SessionId is { } session)
-        {
-            argv.Add("--session");
-            argv.Add(session);
-        }
-
         return argv;
     }
-
-    /// <summary>Lists the most recent session, as JSON, in the same volume.</summary>
-    public static IReadOnlyList<string> ListSessions(OpenCodeRun run) =>
-    [
-        "docker", "run", "--rm",
-        "--user", $"{run.Uid}:{run.Gid}",
-        "-e", $"HOME={OpenCodeRun.HomeDirectory}",
-        "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
-        "--entrypoint", "opencode",
-        run.Image,
-        "session", "list", "--max-count", "1", "--format", "json",
-    ];
 }
