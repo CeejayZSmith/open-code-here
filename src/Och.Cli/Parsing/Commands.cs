@@ -23,7 +23,7 @@ public abstract record Command
 
     public sealed record Forget(string Directory) : Command;
 
-    public sealed record Doctor(string Directory) : Command;
+    public sealed record Doctor(string Directory, string? Template = null) : Command;
 
     public sealed record Version : Command;
 

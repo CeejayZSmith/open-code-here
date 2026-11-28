@@ -263,7 +263,9 @@ public sealed class CliRunner
             return ExitCodes.Usage;
         }
 
-        var template = _config.LoadTemplate("full");
+        // Check the template this project is configured for, unless one is named explicitly.
+        var templateName = doc.Template ?? _state.Load(projectDir).Value?.Template ?? "full";
+        var template = _config.LoadTemplate(templateName);
         if (template.IsFailure)
         {
             _err.WriteLine($"{Usage.ProgramName}: {template.Error}");
@@ -273,7 +275,7 @@ public sealed class CliRunner
         var options = new RunOptions
         {
             ProjectDir = projectDir,
-            TemplateName = "full",
+            TemplateName = templateName,
             Uid = Uid,
             Gid = Gid,
             DryRun = true,

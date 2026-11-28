@@ -238,43 +238,46 @@ can add or edit them without rebuilding `och`.
 
 ### Project layouts
 
-A template can declare that the agent sees **only part of the project**, with everything else
-the toolchain writes kept in och volumes. This is what makes the `unity` template safe to use
-while you have the same project open in the Unity Editor on the host: the container and the
-host never share `Library/`, `Temp/`, `Logs/` or IDE/build files.
+A template can declare that the agent sees **only part of the project**. Everything else is
+container-only, and this is what makes the `unity` template safe to use while you have the same
+project open in the Unity Editor on the host: the container and the host never share
+`Library/`, `Temp/`, `Logs/` or build output.
 
 ```jsonc
 {
   "project": {
     "manageGitIgnore": true,
-    "synced": [
+    "shared": [
       { "path": "Assets" },                             // folder, read-write, created if missing
-      { "path": "ProjectVersion.txt", "type": "file" }, // optional file, mounted only if present
-      { "path": "*.csproj" }                            // project-root glob, mirrored read-only
+      { "path": "ProjectSettings" },
+      { "path": "ProjectVersion.txt", "type": "file" }  // optional file, mounted only if present
     ],
-    "private": [
-      { "path": "Library" }                             // och volume, never on the host
-    ]
+    "private": ["Library", "Temp", "Logs"]              // container-only: never on the host
   }
 }
 ```
 
-- The project root itself is **not** bind-mounted: it is an och volume, and only the
-  `synced` paths come from the host.
-- `private` paths are mounted from project-scoped named volumes under
-  `/workspace/main/private/<name>`; the agent writes build output there, and the host tree
-  stays clean.
-- With `manageGitIgnore`, missing `/Library`, `/Temp`, ... lines are appended to the project's
+- The project root is **not** bind-mounted: it is one och volume, so anything the toolchain
+  writes to an undeclared path stays in the container.
+- `shared` paths are the only host paths. A shared folder is shared **wholesale** — you can't
+  exclude something inside it (a `private` path under a `shared` one is ignored); list exactly
+  what you mean to share instead.
+- `private` paths are mounted from empty directories in och's data dir
+  (`$XDG_DATA_HOME/och/projects/<hash>/private/<name>`), so the toolchain writes there, never
+  to the host project. Empty ones are removed again on a clean exit.
+- With `manageGitIgnore`, missing `/Library`, `/Temp`, ... lines are added to the project's
   `.gitignore` (an existing `.gitignore` is otherwise never modified).
-- Templates without `project` keep the simple behaviour: the whole project is mounted
-  writable (as with `full` and `dotnet`).
+- Templates without `project` (`full`) bind the whole project writable.
+
+`och doctor [DIR] --template NAME` reports what a run will mount and whether only the shared
+paths come from the host.
 
 ### Built-in templates
 | Template | Image | Notes |
 |----------|-------|-------|
 | `full`    | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. opencode data/state/cache on per-project volumes. |
-| `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Shares only the Unity project files (`Assets`, `Packages`, `ProjectSettings`, `UserSettings`, `ProjectVersion.txt`, docs); `Library`/`Temp`/`Logs` and IDE output stay in och volumes, so the host can keep the project open in the Editor. |
-| `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Whole project writable; NuGet + opencode state on volumes. Handy for working on .NET repos (including och itself). |
+| `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Shares only `Assets`, `Packages`, `ProjectSettings` and `ProjectVersion.txt`; `Library`/`Temp`/`Logs`/build output stay in the container, so the host can keep the project open in the Editor. |
+| `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Shares `src`; `bin`/`obj`/`TestResults`/`artifacts` at the project root stay in the container. NuGet + opencode state on volumes. |
 
 ### Unity licensing
 

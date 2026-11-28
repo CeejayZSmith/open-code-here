@@ -48,6 +48,26 @@ public sealed class DoctorTests
     }
 
     [Fact]
+    public async Task UnityLayout_PassesAllChecks()
+    {
+        var fs = new FakeFileSystem();
+        fs.AddDirectory("/proj");
+        var doctor = new Doctor(new RunProject(fs, new StubConfigStore(fs)), new FakeContainerRuntime(), fs);
+        var template = FullTemplate() with
+        {
+            Project = new ProjectLayout
+            {
+                Shared = [new ProjectSharedPath { Path = "Assets" }],
+                Private = ["Library", "Temp"],
+            },
+        };
+
+        var report = (await doctor.ExecuteAsync(template, Options())).Value;
+
+        Assert.True(report.Ok, string.Join("; ", report.Checks.Where(c => !c.Ok).Select(c => $"{c.Name}: {c.Detail}")));
+    }
+
+    [Fact]
     public async Task HealthyProject_PassesAllChecks()
     {
         var (doctor, _) = Create();
