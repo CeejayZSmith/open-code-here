@@ -3,6 +3,7 @@ using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Config;
 using OpenCodeHere.Core.OpenCode;
 using OpenCodeHere.Core.Projects;
+using OpenCodeHere.Core.Templates;
 using OpenCodeHere.Host.Docker;
 using OpenCodeHere.Host.Io;
 
@@ -17,10 +18,15 @@ var environment = new HostEnvironment();
 IContainerRuntime runtime = new DockerContainerRuntime();
 var output = CliWriter.Stdout;
 
+BuiltInTemplates.Install(environment, fileSystem);
+
 var runner = new OpenCodeRunner(
     new JsonProjectStore(fileSystem),
     new JsonConfigStore(environment, fileSystem),
     runtime,
+    new JsonTemplateStore(environment, fileSystem),
+    new DockerImageBuilder(),
+    new ConsoleConfirmation(),
     environment,
     fileSystem,
     output);
@@ -29,13 +35,27 @@ var cli = CliApplication.Create("och", "open-code-here: opencode in a per-projec
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
         .WithArgument("project directory (default: current)")
+        .WithOption("template", "use a built-in template")
+        .WithFlag("allow-template-switch", "switch templates without prompting")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
-            new RunCommand(runner).ExecuteAsync(new RunArgs(parsed.Positional, parsed.IsSet("dry-run")), context)))
+            new RunCommand(runner).ExecuteAsync(
+                new RunArgs(parsed.Positional, parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
+                context)))
+    .Add(CommandBuilder.Create("rebuild", "Rebuild the template image and container, then run")
+        .WithArgument("project directory (default: current)")
+        .WithOption("template", "use a built-in template")
+        .WithFlag("allow-template-switch", "switch templates without prompting")
+        .WithFlag("dry-run", "print the docker command and exit")
+        .WithHandler((parsed, context) =>
+            new RebuildCommand(runner).ExecuteAsync(
+                new RunArgs(parsed.Positional, parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
+                context)))
     .Add(CommandBuilder.Create("init", "Initialize a project directory")
         .WithArgument("project directory (default: current)")
+        .WithOption("template", "initialize with a built-in template")
         .WithHandler((parsed, context) =>
-            new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Positional), context)))
+            new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Positional, parsed.Get("template")), context)))
     .Add(VersionCommand.Create());
 
 using var cancellation = new CancellationTokenSource();

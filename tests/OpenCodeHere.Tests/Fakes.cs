@@ -1,21 +1,118 @@
 using OpenCodeHere.Core.Abstractions;
+using OpenCodeHere.Core.Config;
+using OpenCodeHere.Core.OpenCode;
+using OpenCodeHere.Core.Projects;
+using OpenCodeHere.Core.Results;
+using OpenCodeHere.Core.Templates;
 
 namespace OpenCodeHere.Tests;
 
-/// <summary>An <see cref="ICliWriter"/> that records stdout and stderr separately.</summary>
-internal sealed class TestCliWriter : ICliWriter
+internal sealed class FakeProjectStore : IProjectStore
 {
-    public StringWriter Out { get; } = new();
+    public Project Project { get; set; } = new("/project", new ProjectConfig { ProjectId = "abc" });
 
-    public StringWriter Err { get; } = new();
+    public bool Initialized { get; set; } = true;
 
-    public void WriteLine(string text) => Out.WriteLine(text);
+    public int InitCount { get; private set; }
 
-    public void WriteError(string text) => Err.WriteLine(text);
+    public string? SavedTemplate { get; private set; }
 
-    public string All => Out.ToString() + Err;
+    public int SaveCount { get; private set; }
 
-    public override string ToString() => $"OUT:\n{Out}\nERR:\n{Err}";
+    public bool Exists(string projectDirectory) => Initialized;
+
+    public Result<Project> Init(string projectDirectory)
+    {
+        InitCount++;
+        Initialized = true;
+        return Result<Project>.Ok(Project);
+    }
+
+    public Result<Project> Open(string projectDirectory) =>
+        Initialized ? Result<Project>.Ok(Project) : Failure.NotInitialized(projectDirectory);
+
+    public Result<bool> SaveTemplate(Project project, string? templateName)
+    {
+        SaveCount++;
+        SavedTemplate = templateName;
+        Project = project with { Config = project.Config with { Template = templateName } };
+        return Result<bool>.Ok(true);
+    }
+}
+
+internal sealed class FakeConfigStore : IOpenCodeHereConfigStore
+{
+    public SecretInputs Result { get; set; } = new(null, null, null);
+
+    public SecretInputs Ensure() => Result;
+}
+
+internal sealed class FakeRuntime : IContainerRuntime
+{
+    public OpenCodeRun? Ran { get; private set; }
+
+    public int ExitCode { get; set; }
+
+    public int RemoveCount { get; private set; }
+
+    public Result<bool> OwnershipResult { get; set; } = Result<bool>.Ok(true);
+
+    public IReadOnlyList<string> Describe(OpenCodeRun run) => ["docker", "run", "image", "arg with space"];
+
+    public Task<Result<bool>> EnsureVolumeOwnedAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
+        Task.FromResult(OwnershipResult);
+
+    public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken)
+    {
+        Ran = run;
+        return Task.FromResult(ExitCode);
+    }
+
+    public Task<Result<bool>> RemoveContainerAsync(OpenCodeRun run, CancellationToken cancellationToken)
+    {
+        RemoveCount++;
+        return Task.FromResult(Result<bool>.Ok(true));
+    }
+}
+
+internal sealed class FakeTemplates : ITemplateStore
+{
+    public Dictionary<string, Template> Templates { get; } = new(StringComparer.Ordinal);
+
+    public IReadOnlyList<string> Available => Templates.Keys.ToList();
+
+    public Template? Find(string name) => Templates.GetValueOrDefault(name);
+
+    public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null) =>
+        Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys);
+}
+
+internal sealed class FakeImageBuilder : ITemplateImageBuilder
+{
+    public List<(string Name, bool NoCache)> Calls { get; } = [];
+
+    public Task<Result<string?>> EnsureImageAsync(Template templateToBuild, bool noCache, CancellationToken cancellationToken)
+    {
+        Calls.Add((templateToBuild.Name, noCache));
+        return Task.FromResult(templateToBuild.Dockerfile is null
+            ? Result<string?>.Ok(null)
+            : Result<string?>.Ok(templateToBuild.ImageTag));
+    }
+}
+
+internal sealed class FakeConfirmation : IUserConfirmation
+{
+    public bool? Answer { get; set; } = true;
+
+    public string? Asked { get; private set; }
+
+    public Result<bool> Confirm(string question)
+    {
+        Asked = question;
+        return Answer is null
+            ? Failure.Usage("not interactive")
+            : Result<bool>.Ok(Answer.Value);
+    }
 }
 
 internal sealed class FakeFileSystem : IFileSystem

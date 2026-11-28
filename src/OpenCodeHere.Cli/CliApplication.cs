@@ -83,9 +83,9 @@ public sealed class CliApplication
         {
             var argument = @default.ArgumentHelp is null ? string.Empty : " [dir]";
             writer.WriteLine($"usage: {Name} [options]{argument}");
-            foreach (var (name, help) in @default.Flags)
+            foreach (var (name, help) in @default.Options)
             {
-                writer.WriteLine($"  --{name,-10} {help}");
+                writer.WriteLine($"  --{name,-22} {help}");
             }
 
             writer.WriteLine(string.Empty);

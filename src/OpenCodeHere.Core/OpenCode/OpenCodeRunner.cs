@@ -2,20 +2,24 @@ using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Config;
 using OpenCodeHere.Core.Projects;
 using OpenCodeHere.Core.Results;
+using OpenCodeHere.Core.Templates;
 
 namespace OpenCodeHere.Core.OpenCode;
 
-/// <summary>The <c>och</c> use cases: initialize a project and run opencode inside its container.</summary>
+/// <summary>The <c>och</c> use cases: initialize, run, and rebuild a project's container.</summary>
 public sealed class OpenCodeRunner(
     IProjectStore projects,
     IOpenCodeHereConfigStore config,
     IContainerRuntime runtime,
+    ITemplateStore templates,
+    ITemplateImageBuilder images,
+    IUserConfirmation confirmation,
     IEnvironment environment,
     IFileSystem fileSystem,
     ICliWriter output)
 {
-    /// <summary>Creates <c>.och/</c> for a project. Does nothing if it already exists.</summary>
-    public Result<int> Init(string? directory)
+    /// <summary>Creates <c>.och/</c> for a project, optionally recording a template.</summary>
+    public Result<int> Init(string? directory, string? template)
     {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -23,8 +27,21 @@ public sealed class OpenCodeRunner(
             return Failure.Usage($"project directory does not exist: {projectDirectory}");
         }
 
+        if (template is not null && templates.Find(template) is null)
+        {
+            return UnknownTemplate(template);
+        }
+
         if (projects.Exists(projectDirectory))
         {
+            var opened = projects.Open(projectDirectory);
+            if (template is not null && opened.IsSuccess && opened.Value!.Config.Template != template)
+            {
+                return projects.SaveTemplate(opened.Value!, template).IsSuccess
+                    ? Inform($"Template set to '{template}' in {projectDirectory}")
+                    : Failure.Generic($"could not save template for {projectDirectory}");
+            }
+
             output.WriteError($"'{projectDirectory}' is already an OpenCodeHere project.");
             return 0;
         }
@@ -35,11 +52,29 @@ public sealed class OpenCodeRunner(
             return initialized.Failure!.Value;
         }
 
-        output.WriteLine($"Initialized empty OpenCodeHere project in {Path.Combine(projectDirectory, ".och")}");
-        return 0;
+        if (template is not null && !projects.SaveTemplate(initialized.Value!, template).IsSuccess)
+        {
+            return Failure.Generic($"could not save template for {projectDirectory}");
+        }
+
+        return Inform($"Initialized empty OpenCodeHere project in {Path.Combine(projectDirectory, ".och")}"
+            + (template is null ? string.Empty : $" (template: {template})"));
     }
 
-    public async Task<Result<int>> RunAsync(string? directory, bool dryRun, CancellationToken cancellationToken)
+    public Task<Result<int>> RunAsync(string? directory, string? template, bool allowSwitch, bool dryRun, CancellationToken cancellationToken) =>
+        ExecuteAsync(directory, template, allowSwitch, dryRun, rebuild: false, cancellationToken);
+
+    /// <summary>Rebuilds the template image from scratch and runs in a fresh container.</summary>
+    public Task<Result<int>> RebuildAsync(string? directory, string? template, bool allowSwitch, bool dryRun, CancellationToken cancellationToken) =>
+        ExecuteAsync(directory, template, allowSwitch, dryRun, rebuild: true, cancellationToken);
+
+    private async Task<Result<int>> ExecuteAsync(
+        string? directory,
+        string? template,
+        bool allowSwitch,
+        bool dryRun,
+        bool rebuild,
+        CancellationToken cancellationToken)
     {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -58,15 +93,31 @@ public sealed class OpenCodeRunner(
         }
 
         var project = opened.Value!;
+        var selected = ResolveTemplate(project, template, allowSwitch);
+        if (!selected.IsSuccess)
+        {
+            return selected.Failure!.Value;
+        }
+
+        var resolved = selected.Value is null ? null : templates.Find(selected.Value)!;
+        var image = resolved is null
+            ? Result<string?>.Ok(null)
+            : await images.EnsureImageAsync(resolved, noCache: rebuild, cancellationToken);
+
+        if (!image.IsSuccess)
+        {
+            return image.Failure!.Value;
+        }
+
         var run = new OpenCodeRun
         {
-            Image = OpenCodeRun.DefaultImage,
+            Image = image.Value ?? OpenCodeRun.DefaultImage,
             ProjectDirectory = projectDirectory,
             ContainerName = project.ContainerName,
             VolumeName = project.VolumeName,
             Uid = environment.Uid,
             Gid = environment.Gid,
-            Secrets = config.Ensure(),
+            Secrets = SecretsFor(resolved, config.Ensure()),
             Environment = new Dictionary<string, string>
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
@@ -79,6 +130,15 @@ public sealed class OpenCodeRunner(
             return 0;
         }
 
+        if (rebuild)
+        {
+            var removed = await runtime.RemoveContainerAsync(run, cancellationToken);
+            if (!removed.IsSuccess)
+            {
+                return removed.Failure!.Value;
+            }
+        }
+
         var ownership = await runtime.EnsureVolumeOwnedAsync(run, cancellationToken);
         if (!ownership.IsSuccess)
         {
@@ -86,6 +146,74 @@ public sealed class OpenCodeRunner(
         }
 
         return await runtime.RunInteractiveAsync(run, cancellationToken);
+    }
+
+    /// <summary>A template's opencode.json and keys replace the user-level ones.</summary>
+    private static SecretInputs SecretsFor(Template? template, SecretInputs user) =>
+        template is null
+            ? user
+            : user with
+            {
+                OpencodeConfigPath = template.OpencodeConfig ?? user.OpencodeConfigPath,
+                KeysDirectory = template.KeysDirectory ?? user.KeysDirectory,
+            };
+
+    /// <summary>Picks the template and persists a switch once the user agrees to it.</summary>
+    private Result<string?> ResolveTemplate(Project project, string? requested, bool allowSwitch)
+    {
+        var configured = project.Config.Template;
+
+        if (requested is null)
+        {
+            return configured is not null && templates.Find(configured) is null
+                ? UnknownTemplate(configured)
+                : Result<string?>.Ok(configured);
+        }
+
+        if (templates.Find(requested) is null)
+        {
+            return UnknownTemplate(requested);
+        }
+
+        if (configured == requested)
+        {
+            return Result<string?>.Ok(requested);
+        }
+
+        if (configured is not null && !allowSwitch)
+        {
+            var confirmed = confirmation.Confirm(
+                $"project uses template '{configured}'; switch to '{requested}'? [y/N] ");
+            if (!confirmed.IsSuccess)
+            {
+                return confirmed.Failure!.Value;
+            }
+
+            if (!confirmed.Value)
+            {
+                output.WriteError($"template not switched; project keeps '{configured}'.");
+                return new Failure(FailureKind.Generic, string.Empty);
+            }
+        }
+
+        return projects.SaveTemplate(project, requested).IsSuccess
+            ? InformTemplate(requested)
+            : Failure.Generic($"could not save template for {project.Directory}");
+    }
+
+    private Failure UnknownTemplate(string name) =>
+        Failure.Usage($"unknown template '{name}' (available: {string.Join(", ", templates.Available)})");
+
+    private Result<int> Inform(string message)
+    {
+        output.WriteLine(message);
+        return 0;
+    }
+
+    private Result<string?> InformTemplate(string name)
+    {
+        output.WriteError($"Using template '{name}'.");
+        return name;
     }
 
     /// <summary>Quotes an argument for a POSIX shell, leaving ordinary tokens bare.</summary>
