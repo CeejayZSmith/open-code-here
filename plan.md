@@ -379,8 +379,8 @@ docker run --rm -it \
   --env-file ~/.config/och/secrets.env                                    # if present
   -w /workspace \
   --label och.managed=true --label och.project=<guid> \
-  ghcr.io/anomalyco/opencode:latest \
-  opencode [--session <stored>]
+  --entrypoint opencode \
+  ghcr.io/anomalyco/opencode:latest [--session <stored>]
 ```
 
 Notes:

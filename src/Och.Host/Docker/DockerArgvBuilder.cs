@@ -62,8 +62,9 @@ public static class DockerArgvBuilder
         argv.Add("och.managed=true");
         argv.Add("--label");
         argv.Add($"och.project={run.ContainerName}");
-        argv.Add(run.Image);
+        argv.Add("--entrypoint");
         argv.Add("opencode");
+        argv.Add(run.Image);
 
         if (run.SessionId is { } session)
         {
@@ -81,6 +82,7 @@ public static class DockerArgvBuilder
         "--user", $"{run.Uid}:{run.Gid}",
         "-e", $"HOME={OpenCodeRun.HomeDirectory}",
         "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
+        "--entrypoint", "opencode",
         run.Image,
         "session", "list", "--max-count", "1", "--format", "json",
     ];
