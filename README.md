@@ -296,6 +296,8 @@ safe: the second run reports "nothing to remove" and exits `0`.
   is the documented, less-private fallback.
 - All Docker resources are labelled `och.managed=true`; cleanup never globs by name.
 - Containers run as your UID/GID, so host files are not left root-owned.
+- The container sees only the project paths a template shares (plus `-d` externals and the
+  read-only `~/.config/och/` config). Nothing else in your home directory is mounted.
 - Mounting the Docker socket into a container grants host-daemon control — do so
   deliberately.
 
