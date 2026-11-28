@@ -190,6 +190,7 @@ public sealed class OpenCodeRunner(
         return (new OpenCodeRun
         {
             Image = image.Value ?? OpenCodeRun.DefaultImage,
+            UseImageEntrypoint = image.Value is not null,
             ProjectDirectory = projectDirectory,
             ContainerName = project.ContainerName,
             VolumeName = project.VolumeName,

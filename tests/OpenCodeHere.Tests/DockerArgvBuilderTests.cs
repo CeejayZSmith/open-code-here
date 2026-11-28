@@ -46,6 +46,25 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
+    public void Run_ForcesOpencodeEntrypointForTheStockImage()
+    {
+        var argv = DockerArgvBuilder.Run(Run());
+
+        var index = Array.IndexOf(argv.ToArray(), "--entrypoint");
+        Assert.True(index >= 0);
+        Assert.Equal("opencode", argv[index + 1]);
+    }
+
+    [Fact]
+    public void Run_LeavesTemplateImagesOwnEntrypoint()
+    {
+        var argv = DockerArgvBuilder.Run(Run() with { Image = "och-template-unity", UseImageEntrypoint = true });
+
+        Assert.DoesNotContain("--entrypoint", argv);
+        Assert.Contains("och-template-unity", argv);
+    }
+
+    [Fact]
     public void Ownership_OverridesEntrypointAndRunsAsRoot()
     {
         var argv = DockerArgvBuilder.Ownership(Run());

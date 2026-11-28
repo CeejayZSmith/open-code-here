@@ -23,5 +23,11 @@ public sealed record OpenCodeRun
 
     public required SecretInputs Secrets { get; init; }
 
+    /// <summary>
+    /// True when the image's own entrypoint should be used. Template images define one
+    /// (for setup); the stock image's is already <c>opencode</c>.
+    /// </summary>
+    public bool UseImageEntrypoint { get; init; }
+
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
 }
