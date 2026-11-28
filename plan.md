@@ -126,6 +126,10 @@ user templates in `$XDG_CONFIG_HOME/och/templates/<name>` (data dir wins on a cl
 - `opencode.json` and `keys/` **replace** the user-level ones rather than merging.
 - A `Dockerfile` is built on demand (`docker build --file ... --tag och-template-<name>`)
   and its image replaces the stock one; without one the stock image is used.
+- `dotnet` ships a Dockerfile adding the .NET 10 SDK (`apk add` from the Alpine 3.23
+  community feed, since 3.24 has no .NET 10). `unity` is manifest-only for now.
+- No skills or `opencode.json` override are shipped: the model already knows dotnet, and
+  the user's own opencode config stays in effect.
 - The chosen template is persisted in `.och/config.json`. Passing a different `--template`
   prompts to switch; `--allow-template-switch` skips the prompt and non-interactive stdin
   refuses.
