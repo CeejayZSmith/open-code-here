@@ -260,7 +260,7 @@ host never share `Library/`, `Temp/`, `Logs/` or IDE/build files.
 ### Built-in templates
 | Template | Image | Notes |
 |----------|-------|-------|
-| `full`    | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. |
+| `full`    | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. opencode data/state/cache on per-project volumes. |
 | `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Shares only the Unity project files (`Assets`, `Packages`, `ProjectSettings`, `UserSettings`, `ProjectVersion.txt`, docs); `Library`/`Temp`/`Logs` and IDE output stay in och volumes, so the host can keep the project open in the Editor. |
 | `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Whole project writable; NuGet + opencode state on volumes. Handy for working on .NET repos (including och itself). |
 
