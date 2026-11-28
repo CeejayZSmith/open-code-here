@@ -102,10 +102,11 @@ providers that read environment variables.
 
 ## Templates
 
-Templates package per-stack overrides. Built-ins are installed on first run into
-`$XDG_DATA_HOME/och/templates` (default `~/.local/share/och/templates`). User templates
-live in `$XDG_CONFIG_HOME/och/templates` (default `~/.config/och/templates`); on a name
-clash the data dir wins.
+Templates package per-stack overrides. Built-ins are embedded in the binary and extracted to
+`$XDG_DATA_HOME/och/templates` (default `~/.local/share/och/templates`); they are binary-owned,
+so `install.sh` wipes and re-extracts them on every install. User templates live in
+`$XDG_CONFIG_HOME/och/templates` (default `~/.config/och/templates`) and are never touched
+by the installer.
 
 ```
 ~/.local/share/och/templates/dotnet/

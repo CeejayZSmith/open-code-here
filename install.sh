@@ -36,6 +36,14 @@ exec dotnet "$BIN_DIR/och.dll" "\$@"
 EOF
 chmod +x "$BIN_DIR/och-launcher"
 
+# Built-in templates belong to the binary, not the user. Drop and re-extract
+# them so an upgrade always ships the current set. User templates live under
+# the config dir and are left alone.
+TEMPLATES="${XDG_DATA_HOME:-$HOME/.local/share}/och/templates"
+rm -rf "$TEMPLATES"
+"$BIN_DIR/och-launcher" version >/dev/null
+say "Installed built-in templates into $TEMPLATES"
+
 linked=0
 for dir in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/bin" /usr/local/bin; do
     if [ -d "$dir" ] && [ -w "$dir" ]; then
@@ -53,5 +61,4 @@ if [ "$linked" -eq 0 ]; then
 fi
 
 say ""
-say "Installed. Built-in templates are installed on first run."
-say "Try: och help"
+say "Installed. Try: och help"

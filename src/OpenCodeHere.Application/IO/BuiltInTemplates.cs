@@ -5,8 +5,9 @@ namespace OpenCodeHere.Application.IO;
 
 /// <summary>
 /// Installs the templates embedded in the executable into the user's data directory
-/// (<c>~/.local/share/och/templates</c>) on first run. Existing files are never replaced,
-/// so edits to an installed template survive upgrades.
+/// (<c>~/.local/share/och/templates</c>) if they are not already there. Built-in templates
+/// belong to the binary: <c>install.sh</c> clears that directory before running so upgrades
+/// always ship the current set. User templates live under the config directory instead.
 /// </summary>
 public static class BuiltInTemplates
 {
