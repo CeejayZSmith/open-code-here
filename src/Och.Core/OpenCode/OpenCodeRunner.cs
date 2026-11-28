@@ -31,7 +31,7 @@ public sealed class OpenCodeRunner(
         var opened = projects.Open(projectDirectory);
         if (!opened.IsSuccess)
         {
-            return opened.Failure!;
+            return opened.Failure!.Value;
         }
 
         var project = opened.Value!;
@@ -57,15 +57,16 @@ public sealed class OpenCodeRunner(
 
         if (dryRun)
         {
-            foreach (var argument in runtime.Describe(run))
-            {
-                output.WriteLine(argument);
-            }
-
+            output.WriteLine(string.Join(' ', runtime.Describe(run).Select(Quote)));
             return Result<bool>.Ok(true);
         }
 
-        await runtime.EnsureVolumeOwnedAsync(run, cancellationToken);
+        var ownership = await runtime.EnsureVolumeOwnedAsync(run, cancellationToken);
+        if (!ownership.IsSuccess)
+        {
+            return ownership.Failure!.Value;
+        }
+
         var exitCode = await runtime.RunInteractiveAsync(run, cancellationToken);
 
         if (exitCode == 0 && await runtime.CaptureLatestSessionAsync(run, cancellationToken) is { } latest)
@@ -78,6 +79,12 @@ public sealed class OpenCodeRunner(
 
         return Result<bool>.Ok(exitCode == 0);
     }
+
+    /// <summary>Quotes an argument for a POSIX shell, leaving ordinary tokens bare.</summary>
+    private static string Quote(string value) =>
+        value.Length > 0 && value.All(c => char.IsLetterOrDigit(c) || "-_./:=@,+".Contains(c, StringComparison.Ordinal))
+            ? value
+            : $"'{value.Replace("'", "'\\''", StringComparison.Ordinal)}'";
 
     /// <summary>Extracts the first session <c>id</c> from <c>opencode session list --format json</c>.</summary>
     public static string? ParseSessionId(string json)

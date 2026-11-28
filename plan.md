@@ -354,11 +354,14 @@ Preparation, only when the volume is first created (the volume is empty and root
 so it must be handed to the run user once):
 
 ```sh
-docker run --rm --user 0:0 \
+docker run --rm --user 0:0 --entrypoint sh \
   -v och-<guid>-data:/och \
   ghcr.io/anomalyco/opencode:latest \
-  sh -c 'chown -R <uid>:<gid> /och'
+  -c 'chown -R <uid>:<gid> /och'
 ```
+
+(The image's entrypoint is `opencode`, so the shell must be selected explicitly with
+`--entrypoint sh`.)
 
 Every run:
 

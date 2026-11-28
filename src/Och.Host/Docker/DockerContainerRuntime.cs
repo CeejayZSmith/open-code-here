@@ -1,0 +1,49 @@
+using Och.Core.OpenCode;
+using Och.Core.Results;
+using Och.Host.Process;
+
+namespace Och.Host.Docker;
+
+public sealed class DockerContainerRuntime : IContainerRuntime
+{
+    private const string MissingDocker =
+        "Docker is required but was not found on PATH. Install Docker: https://docs.docker.com/engine/install/";
+
+    public IReadOnlyList<string> Describe(OpenCodeRun run) => DockerArgvBuilder.Run(run);
+
+    public Task<Result<bool>> EnsureVolumeOwnedAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
+        Task.Run(() =>
+        {
+            if (!DockerAvailable())
+            {
+                return Result<bool>.Fail(Failure.MissingDependency(MissingDocker));
+            }
+
+            var result = ProcessRunner.Run(DockerArgvBuilder.Ownership(run));
+            return result.ExitCode == 0
+                ? Result<bool>.Ok(true)
+                : Result<bool>.Fail(Failure.Generic($"could not prepare volume '{run.VolumeName}': {result.StdErr.Trim()}"));
+        }, cancellationToken);
+
+    public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
+        Task.Run(() => ProcessRunner.Run(DockerArgvBuilder.Run(run), inheritTerminal: true).ExitCode, cancellationToken);
+
+    public Task<string?> CaptureLatestSessionAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
+        Task.Run<string?>(() =>
+        {
+            var result = ProcessRunner.Run(DockerArgvBuilder.ListSessions(run));
+            return result.ExitCode == 0 ? OpenCodeRunner.ParseSessionId(result.StdOut) : null;
+        }, cancellationToken);
+
+    private static bool DockerAvailable()
+    {
+        try
+        {
+            return ProcessRunner.Run(["docker", "version", "--format", "{{.Server.Version}}"]).ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+}

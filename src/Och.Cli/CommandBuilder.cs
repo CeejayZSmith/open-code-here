@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Och.Cli;
 
 /// <summary>One command. Its usage comes from the same definition that parses it.</summary>
@@ -7,6 +5,7 @@ public sealed class CommandBuilder
 {
     private readonly List<(string Name, string Help)> _flags = [];
     private readonly List<string> _aliases = [];
+    private Func<ParsedArgs, CommandContext, ValueTask<int>>? _handler;
 
     private CommandBuilder(string name, string description)
     {
@@ -26,9 +25,6 @@ public sealed class CommandBuilder
     internal IReadOnlyList<(string Name, string Help)> Flags => _flags;
 
     internal bool IsDefault { get; private set; }
-
-    // The handler as a lazy lookup is not needed; delegates are set once at build time.
-    private Func<ParsedArgs, CommandContext, ValueTask<int>>? _handler;
 
     public static CommandBuilder Create(string name, string description) => new(name, description);
 
@@ -63,51 +59,9 @@ public sealed class CommandBuilder
         return this;
     }
 
-    /// <summary>Binds parsed flags onto a <typeparamref name="TArgs"/> record: flags are
-    /// <c>bool</c> properties named after them; the positional is the first <c>string</c>
-    /// property (the <c>Positional</c> property, if declared).</summary>
-    public CommandBuilder WithTypedHandler<TArgs>(Func<TArgs, CommandContext, ValueTask<int>> handler)
-        where TArgs : class, new()
-    {
-        _handler = (parsed, context) => handler(Bind<TArgs>(parsed), context);
-        return this;
-    }
-
     internal ValueTask<int> InvokeAsync(ParsedArgs parsed, CommandContext context) =>
         _handler?.Invoke(parsed, context)
         ?? throw new InvalidOperationException($"command '{Name}' has no handler");
-
-    internal TArgs Bind<TArgs>(ParsedArgs parsed)
-        where TArgs : class, new()
-    {
-        var args = new TArgs();
-        string? positionalProperty = null;
-
-        foreach (var property in typeof(TArgs).GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (!property.CanWrite)
-            {
-                continue;
-            }
-
-            if (property.PropertyType == typeof(bool) && _flags.Any(f => Same(f.Name, property.Name)))
-            {
-                property.SetValue(args, parsed.IsSet(property.Name));
-            }
-            else if (property.PropertyType == typeof(string) && positionalProperty is null)
-            {
-                positionalProperty = property.Name;
-                property.SetValue(args, parsed.Positional);
-            }
-        }
-
-        if (parsed.Positional is not null && positionalProperty is null)
-        {
-            throw new UsageException($"'{Name}' takes no arguments{Environment.NewLine}usage: {Usage()}");
-        }
-
-        return args;
-    }
 
     /// <summary>Parses the tokens that follow the command name.</summary>
     internal ParsedArgs Parse(IReadOnlyList<string> tokens)
@@ -145,10 +99,8 @@ public sealed class CommandBuilder
 
     public string Usage()
     {
-        var flags = _flags.Count == 0 ? string.Empty : " [--flag]...";
+        var flags = string.Concat(_flags.Select(f => $" [--{f.Name}]"));
         var argument = ArgumentHelp is null ? string.Empty : " [dir]";
         return $"{Name}{flags}{argument}";
     }
-
-    private static bool Same(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }
