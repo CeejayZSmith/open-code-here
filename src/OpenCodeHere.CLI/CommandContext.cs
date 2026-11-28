@@ -1,11 +1,11 @@
 using OpenCodeHere.Core.Abstractions;
 
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
-public sealed record CommandContext(ICliWriter Out, ICliWriter Err, CancellationToken CancellationToken);
+public sealed record CommandContext(ICLIWriter Out, ICLIWriter Err, CancellationToken CancellationToken);
 
 /// <summary>A command that deserves a class (any real use case).</summary>
-public interface ICliCommand<in TArgs>
+public interface ICLICommand<in TArgs>
 {
     ValueTask<int> ExecuteAsync(TArgs args, CommandContext context);
 }

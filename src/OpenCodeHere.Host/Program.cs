@@ -1,4 +1,4 @@
-﻿using OpenCodeHere.Cli;
+﻿using OpenCodeHere.CLI;
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Config;
 using OpenCodeHere.Core.OpenCode;
@@ -10,13 +10,13 @@ using OpenCodeHere.Host.Io;
 if (!OperatingSystem.IsLinux())
 {
     Console.Error.WriteLine("och is only supported on Linux.");
-    return CliApplication.Error;
+    return CLIApplication.Error;
 }
 
 var fileSystem = new PhysicalFileSystem();
 var environment = new HostEnvironment();
 IContainerRuntime runtime = new DockerContainerRuntime();
-var output = CliWriter.Stdout;
+var output = CLIWriter.Stdout;
 
 BuiltInTemplates.Install(environment, fileSystem);
 
@@ -31,7 +31,7 @@ var runner = new OpenCodeRunner(
     fileSystem,
     output);
 
-var cli = CliApplication.Create("och", "open-code-here: opencode in a per-project container")
+var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-project container")
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
         .WithOption("project-directory", "project directory (default: current)")
@@ -65,4 +65,4 @@ Console.CancelKeyPress += (_, eventArgs) =>
     eventArgs.Cancel = true;
 };
 
-return await cli.RunAsync(args, new CommandContext(output, CliWriter.StdErr, cancellation.Token));
+return await cli.RunAsync(args, new CommandContext(output, CLIWriter.StdErr, cancellation.Token));

@@ -1,4 +1,4 @@
-using OpenCodeHere.Cli;
+using OpenCodeHere.CLI;
 
 namespace OpenCodeHere.Tests;
 
@@ -6,8 +6,8 @@ public sealed class CliApplicationTests
 {
     private sealed record Parsed(string? ProjectDirectory, string? Template, bool DryRun);
 
-    private static CliApplication App(List<Parsed> runs) =>
-        CliApplication.Create("och", "test")
+    private static CLIApplication App(List<Parsed> runs) =>
+        CLIApplication.Create("och", "test")
             .Add(CommandBuilder.Create("run", "Run")
                 .AsDefault()
                 .WithOption("project-directory", "project directory")
@@ -16,13 +16,13 @@ public sealed class CliApplicationTests
                 .WithHandler((parsed, _) =>
                 {
                     runs.Add(new Parsed(parsed.Get("project-directory"), parsed.Get("template"), parsed.IsSet("dry-run")));
-                    return ValueTask.FromResult(CliApplication.Success);
+                    return ValueTask.FromResult(CLIApplication.Success);
                 }));
 
-    private static async Task<(int Code, TestCliWriter Writer, List<Parsed> Runs)> Run(params string[] args)
+    private static async Task<(int Code, TestCLIWriter Writer, List<Parsed> Runs)> Run(params string[] args)
     {
         var runs = new List<Parsed>();
-        var writer = new TestCliWriter();
+        var writer = new TestCLIWriter();
         var code = await App(runs).RunAsync(args, new CommandContext(writer, writer, CancellationToken.None));
         return (code, writer, runs);
     }
@@ -57,7 +57,7 @@ public sealed class CliApplicationTests
     {
         var (code, writer, runs) = await Run("--project-directory");
 
-        Assert.Equal(CliApplication.UsageError, code);
+        Assert.Equal(CLIApplication.UsageError, code);
         Assert.Empty(runs);
         Assert.Contains("requires a value", writer.Err.ToString());
     }
@@ -67,7 +67,7 @@ public sealed class CliApplicationTests
     {
         var (code, writer, runs) = await Run("--nope");
 
-        Assert.Equal(CliApplication.UsageError, code);
+        Assert.Equal(CLIApplication.UsageError, code);
         Assert.Empty(runs);
         Assert.Contains("--nope", writer.Err.ToString());
     }
@@ -77,7 +77,7 @@ public sealed class CliApplicationTests
     {
         var (code, writer, runs) = await Run("/code/project");
 
-        Assert.Equal(CliApplication.UsageError, code);
+        Assert.Equal(CLIApplication.UsageError, code);
         Assert.Empty(runs);
         Assert.Contains("--project-directory", writer.Err.ToString());
     }

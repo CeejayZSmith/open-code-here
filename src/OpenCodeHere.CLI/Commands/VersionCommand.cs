@@ -1,4 +1,4 @@
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
 public static class VersionCommand
 {
@@ -7,6 +7,6 @@ public static class VersionCommand
             .WithHandler((_, context) =>
             {
                 context.Out.WriteLine(typeof(VersionCommand).Assembly.GetName().Version?.ToString() ?? "0.0.0");
-                return ValueTask.FromResult(CliApplication.Success);
+                return ValueTask.FromResult(CLIApplication.Success);
             });
 }

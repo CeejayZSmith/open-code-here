@@ -136,6 +136,6 @@ dotnet build
 dotnet test
 ```
 
-The solution is split into `OpenCodeHere.Core` (domain and use cases, no I/O), `OpenCodeHere.Cli` (command
+The solution is split into `OpenCodeHere.Core` (domain and use cases, no I/O), `OpenCodeHere.CLI` (command
 API, parsing, help, no Docker), and `OpenCodeHere.Host` (executable, composition root, Docker and
 filesystem adapters).

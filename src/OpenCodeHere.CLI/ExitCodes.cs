@@ -1,16 +1,16 @@
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Results;
 
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
 /// <summary>Maps a <see cref="Result{T}"/> to an exit code, reporting the failure to stderr.</summary>
 public static class ExitCodes
 {
-    public static int Of(Result<int> result, ICliWriter error)
+    public static int Of(Result<int> result, ICLIWriter error)
     {
         if (result.IsSuccess)
         {
-            return result.Value == 0 ? CliApplication.Success : CliApplication.Error;
+            return result.Value == 0 ? CLIApplication.Success : CLIApplication.Error;
         }
 
         var failure = result.Failure!.Value;
@@ -21,10 +21,10 @@ public static class ExitCodes
 
         return failure.Kind switch
         {
-            FailureKind.Usage => CliApplication.UsageError,
-            FailureKind.MissingDependency => CliApplication.MissingDependency,
-            FailureKind.NotInitialized => CliApplication.NotInitialized,
-            _ => CliApplication.Error,
+            FailureKind.Usage => CLIApplication.UsageError,
+            FailureKind.MissingDependency => CLIApplication.MissingDependency,
+            FailureKind.NotInitialized => CLIApplication.NotInitialized,
+            _ => CLIApplication.Error,
         };
     }
 

@@ -1,8 +1,8 @@
 using OpenCodeHere.Core.Abstractions;
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
 /// <summary>The command table plus the top-level parser that routes to it.</summary>
-public sealed class CliApplication
+public sealed class CLIApplication
 {
     public const int Success = 0;
     public const int Error = 1;
@@ -12,7 +12,7 @@ public sealed class CliApplication
 
     private readonly List<CommandBuilder> _commands = [];
 
-    private CliApplication(string name, string description)
+    private CLIApplication(string name, string description)
     {
         Name = name;
         Description = description;
@@ -26,9 +26,9 @@ public sealed class CliApplication
 
     public CommandBuilder? Default => _commands.FirstOrDefault(c => c.IsDefault);
 
-    public static CliApplication Create(string name, string description) => new(name, description);
+    public static CLIApplication Create(string name, string description) => new(name, description);
 
-    public CliApplication Add(CommandBuilder command)
+    public CLIApplication Add(CommandBuilder command)
     {
         if (_commands.Any(c => c.Name == command.Name || c.Aliases.Contains(command.Name)))
         {
@@ -73,7 +73,7 @@ public sealed class CliApplication
             ValueTask.FromResult(ShowHelp(context.Out))));
     }
 
-    public int ShowHelp(ICliWriter writer)
+    public int ShowHelp(ICLIWriter writer)
     {
         writer.WriteLine($"{Name} - {Description}");
         writer.WriteLine(string.Empty);
@@ -125,7 +125,7 @@ public sealed class CliApplication
         return Default is null ? (null, []) : (Default, args);
     }
 
-    private static int Fail(ICliWriter writer, string message)
+    private static int Fail(ICLIWriter writer, string message)
     {
         writer.WriteError(message);
         return UsageError;
