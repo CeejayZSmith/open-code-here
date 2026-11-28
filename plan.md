@@ -44,25 +44,25 @@ implementation is required.
 ## Solution layout
 
 ```
-och.sln
+OpenCodeHere.slnx
 Directory.Build.props
 Directory.Packages.props
 global.json
 src/
-  Och.Core/                 the application: domain + use cases + ports. No Docker, no Console.
-  Och.Cli/                  command API, argument parsing, help. No Docker.
-  Och.Host/                 executable. Composition root + Docker/FS adapters.
+  OpenCodeHere.Core/                 the application: domain + use cases + ports. No Docker, no Console.
+  OpenCodeHere.Cli/                  command API, argument parsing, help. No Docker.
+  OpenCodeHere.Host/                 executable. Composition root + Docker/FS adapters.
 plan.md
 README.md
 ```
 
 ```text
-Och.Host ──▶ Och.Cli ──▶ Och.Core
+OpenCodeHere.Host ──▶ OpenCodeHere.Cli ──▶ OpenCodeHere.Core
 ```
 
-- `Och.Core` knows nothing about how commands are parsed or how Docker is invoked.
-- `Och.Cli` knows nothing about Docker; it only calls into `Och.Core`.
-- `Och.Host` is the only project that touches `Console`, environment, UID, and processes.
+- `OpenCodeHere.Core` knows nothing about how commands are parsed or how Docker is invoked.
+- `OpenCodeHere.Cli` knows nothing about Docker; it only calls into `OpenCodeHere.Core`.
+- `OpenCodeHere.Host` is the only project that touches `Console`, environment, UID, and processes.
 
 `global.json` pins SDK 10.0.x with `rollForward: latestFeature`.
 `Directory.Build.props` sets `net10.0`, nullable, implicit usings, latest analyzers, and
@@ -173,11 +173,16 @@ An explicit `och config` command to open these in `$EDITOR` is a later addition.
 ## Commands
 
 ```
+och init [DIR]   initialize a project directory (creates .och/)
 och [DIR]        run opencode (current directory if omitted)
 och --dry-run    print the docker command that would run, and exit
 och version      print version
 och help         print help
 ```
+
+`och` refuses to run in a directory that has not been initialized with `och init`; it
+fails like git does (a `fatal:` line plus a hint suggesting `och init <dir>`). `och init`
+is idempotent and does nothing if `.och/` already exists.
 
 `och` with an argument always routes to `run` (the default command). Exit codes:
 
@@ -187,10 +192,11 @@ och help         print help
 | 1    | error                            |
 | 2    | usage error                      |
 | 3    | missing dependency (Docker)      |
+| 128  | not an initialized project       |
 
 ---
 
-## Command API (`Och.Cli`)
+## Command API (`OpenCodeHere.Cli`)
 
 Adding a command should be a few lines, with usage and help derived from the same
 definition so they cannot drift. Class handlers and function handlers are both supported.
@@ -198,7 +204,7 @@ definition so they cannot drift. Class handlers and function handlers are both s
 ### Core types
 
 ```csharp
-namespace Och.Cli;
+namespace OpenCodeHere.Cli;
 
 public sealed record CommandContext(ICliWriter Out, ICliWriter Err, CancellationToken CancellationToken);
 
@@ -235,32 +241,33 @@ return await cli.RunAsync(args, context);
 ### Command implementations
 
 ```text
-Och.Cli/
+OpenCodeHere.Cli/
   CliApplication.cs             routing, help, error → exit code
   CommandBuilder.cs             one command: flags, argument, parsing, usage
   CommandContext.cs             CommandContext + ICliCommand<TArgs>
   ParsedArgs.cs / UsageException.cs / ExitCodes.cs / CliWriter.cs
   Commands/RunCommand.cs        (class)
+  Commands/InitCommand.cs       (class)
   Commands/VersionCommand.cs    (function)
 ```
 
 ---
 
-## Application (`Och.Core`)
+## Application (`OpenCodeHere.Core`)
 
 ```text
-Och.Core/
+OpenCodeHere.Core/
   Projects/
     ProjectId.cs            random GUID; container + volume names
     ProjectConfig.cs        .och/config.json
     Project.cs              project directory + config
-    IProjectStore.cs        load / create; owns .och/ lifecycle
+    IProjectStore.cs        exists / init / open; owns .och/ lifecycle
   OpenCode/
     OpenCodeRun.cs          everything needed to run one opencode session
     OpenCodeRunner.cs       use case
     IContainerRuntime.cs    port
   Config/
-    IOchConfigStore.cs      paths + bootstrap of ~/.config/och, SecretInputs
+    IOpenCodeHereConfigStore.cs   paths + bootstrap of ~/.config/och, SecretInputs
   Abstractions/
     IFileSystem.cs, IEnvironment.cs, ICliWriter.cs
   Results/
@@ -293,8 +300,8 @@ contained change.
 
 ```text
 1. Resolve project directory (argument or cwd); fail if it does not exist.
-2. ProjectStore.Open: create .och/ (with .gitignore "*") and config.json if missing.
-3. OchConfigStore.Ensure: create ~/.config/och defaults if missing.
+2. ProjectStore.Open: load an initialized project, or fail (not initialized).
+3. IOpenCodeHereConfigStore.Ensure: create ~/.config/och defaults if missing.
 4. Build OpenCodeRun from the above.
 5. If --dry-run: render docker argv to stdout and return 0.
 6. IContainerRuntime.EnsureVolumeOwnedAsync(volume, uid, gid).
@@ -303,10 +310,10 @@ contained change.
 
 ---
 
-## Container (`Och.Host`)
+## Container (`OpenCodeHere.Host`)
 
 ```text
-Och.Host/
+OpenCodeHere.Host/
   Program.cs                  composition root (~20 lines, no DI container)
   Docker/DockerContainerRuntime.cs
   Docker/DockerArgvBuilder.cs  all argv construction lives here
@@ -374,7 +381,7 @@ Notes:
 ## Conventions
 
 - One file per concept; folders mirror namespaces.
-- `Och.Core` has no framework I/O; everything external is a port.
+- `OpenCodeHere.Core` has no framework I/O; everything external is a port.
 - JSON via source-generated `JsonSerializerContext`.
 - Linux-only: `SupportedOSPlatform("linux")`, UID/GID from libc.
 
@@ -396,6 +403,6 @@ Notes:
 |-------------------------|------------------------------------------------------------------|
 | Custom images/templates | `config.json` field → `OpenCodeRun.Image`; no CLI change needed  |
 | Extra directories (`-d`) | new `ContainerMount`s on `OpenCodeRun` + a `CommandBuilder` option |
-| `och config`            | new `ICliCommand` in `Och.Cli`, use case in `Och.Core`           |
+| `och config`            | new `ICliCommand` in `OpenCodeHere.Cli`, use case in `OpenCodeHere.Core`           |
 | `install` / `uninstall` | new commands; labels already on every resource                   |
 | One container per project | check for `--name och-<guid>` before running                    |

@@ -14,12 +14,25 @@ public static class ExitCodes
         }
 
         var failure = result.Failure!.Value;
-        error.WriteError(failure.Message);
+        error.WriteError(Format(failure));
         return failure.Kind switch
         {
             FailureKind.Usage => CliApplication.UsageError,
             FailureKind.MissingDependency => CliApplication.MissingDependency,
+            FailureKind.NotInitialized => CliApplication.NotInitialized,
             _ => CliApplication.Error,
         };
+    }
+
+    /// <summary>Fatal errors read like git's: a <c>fatal:</c> first line, then a plain hint.</summary>
+    private static string Format(Failure failure)
+    {
+        if (failure.Kind != FailureKind.NotInitialized)
+        {
+            return failure.Message;
+        }
+
+        var lines = failure.Message.Split(Environment.NewLine);
+        return $"fatal: {lines[0]}{string.Concat(lines.Skip(1).Select(l => Environment.NewLine + l))}";
     }
 }

@@ -32,6 +32,10 @@ var cli = CliApplication.Create("och", "open-code-here: opencode in a per-projec
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
             new RunCommand(runner).ExecuteAsync(new RunArgs(parsed.Positional, parsed.IsSet("dry-run")), context)))
+    .Add(CommandBuilder.Create("init", "Initialize a project directory")
+        .WithArgument("project directory (default: current)")
+        .WithHandler((parsed, context) =>
+            new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Positional), context)))
     .Add(VersionCommand.Create());
 
 using var cancellation = new CancellationTokenSource();

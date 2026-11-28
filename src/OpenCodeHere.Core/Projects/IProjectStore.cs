@@ -2,9 +2,15 @@ using OpenCodeHere.Core.Results;
 
 namespace OpenCodeHere.Core.Projects;
 
-/// <summary>Loads and creates a project's <c>.och/</c> directory and its <c>config.json</c>.</summary>
+/// <summary>Owns a project's <c>.och/</c> directory and its <c>config.json</c>.</summary>
 public interface IProjectStore
 {
-    /// <summary>Creates <c>.och/</c> and <c>config.json</c> if missing, then returns the loaded project.</summary>
+    /// <summary>Whether <paramref name="projectDirectory"/> has been initialized with <c>och init</c>.</summary>
+    bool Exists(string projectDirectory);
+
+    /// <summary>Creates <c>.och/</c> and <c>config.json</c>. Does nothing if already initialized.</summary>
+    Result<Project> Init(string projectDirectory);
+
+    /// <summary>Loads an initialized project, or fails with <see cref="FailureKind.NotInitialized"/>.</summary>
     Result<Project> Open(string projectDirectory);
 }

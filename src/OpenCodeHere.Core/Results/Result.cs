@@ -8,6 +8,9 @@ public readonly record struct Failure(FailureKind Kind, string Message)
 
     public static Failure MissingDependency(string message) => new(FailureKind.MissingDependency, message);
 
+    public static Failure NotInitialized(string projectDirectory) =>
+        new(FailureKind.NotInitialized, $"not an OpenCodeHere project: {projectDirectory}");
+
     public static Failure Generic(string message) => new(FailureKind.Generic, message);
 }
 
