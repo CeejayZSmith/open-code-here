@@ -18,6 +18,9 @@ public sealed class CommandBuilder
 
     public string Description { get; }
 
+    /// <summary>Help for the single positional argument, or <c>null</c> when none is accepted.</summary>
+    public string? ArgumentHelp { get; private set; }
+
     public IReadOnlyList<string> Aliases => _aliases;
 
     internal IReadOnlyList<(string Name, string Help)> Options => [.. _flags, .. _options];
@@ -37,6 +40,13 @@ public sealed class CommandBuilder
 
     public CommandBuilder WithFlag(string name, string help)    {
         _flags.Add((name, help));
+        return this;
+    }
+
+    /// <summary>Declares the single positional argument this command accepts.</summary>
+    public CommandBuilder WithArgument(string help)
+    {
+        ArgumentHelp = help;
         return this;
     }
 
@@ -97,6 +107,10 @@ public sealed class CommandBuilder
             {
                 throw new UsageException($"unknown option '{token}'{Environment.NewLine}usage: {Usage()}");
             }
+            else if (ArgumentHelp is not null && parsed.Positional is null)
+            {
+                parsed.Positional = token;
+            }
             else
             {
                 throw new UsageException($"unexpected argument '{token}'{Environment.NewLine}usage: {Usage()}");
@@ -110,6 +124,7 @@ public sealed class CommandBuilder
     {
         var flags = string.Concat(_flags.Select(f => $" [--{f.Name}]"))
             + string.Concat(_options.Select(o => $" [--{o.Name} VALUE]"));
-        return $"{Name}{flags}";
+        var argument = ArgumentHelp is null ? string.Empty : " [<argument>]";
+        return $"{Name}{flags}{argument}";
     }
 }
