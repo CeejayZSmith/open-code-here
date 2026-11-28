@@ -32,6 +32,8 @@ git, it fails with a `fatal:` error and suggests the command).
 |------------------|----------------------------------------------------|
 | `och init [DIR]` | initialize a project directory (default: current)  |
 | `och [DIR]`      | run opencode (default command)                     |
+| `och --template T` | run with a built-in template (see below)         |
+| `och rebuild [DIR]` | rebuild the image and container, then run        |
 | `och --dry-run`  | print the docker command that would run, then exit |
 | `och version`    | print version                                      |
 | `och help`       | print help                                         |
@@ -47,7 +49,7 @@ and is **never committed** — `och` writes a `.och/.gitignore` containing `*`.
 ```text
 <project>/.och/
   .gitignore     # "*"
-  config.json    # version + random projectId (generated once, machine-local)
+  config.json    # version, random projectId (once), and the chosen template
 ```
 
 Each machine gets its own `projectId`, so a checkout shared between machines gets its own
@@ -83,6 +85,37 @@ appear in process arguments or `docker inspect`:
 
 `secrets.env` is the documented, less-private fallback (`docker inspect` can see it) for
 providers that read environment variables.
+
+## Templates
+
+Templates package per-stack overrides. Built-ins are installed on first run into
+`$XDG_DATA_HOME/och/templates` (default `~/.local/share/och/templates`). User templates
+live in `$XDG_CONFIG_HOME/och/templates` (default `~/.config/och/templates`); on a name
+clash the data dir wins.
+
+```
+~/.local/share/och/templates/dotnet/
+  template.json     # required: { "name", "description" }
+  Dockerfile        # optional: built as och-template-<name> and run instead of stock
+  opencode.json     # optional: replaces your ~/.config/och/opencode.json mount
+  keys/             # optional: replaces your ~/.config/och/keys mount
+```
+
+```sh
+och init --template dotnet     # initialize with a template
+och --template unity           # switch (prompts if one is already set)
+och --template unity --allow-template-switch   # switch without prompting
+och rebuild                    # rebuild image (--no-cache) + fresh container
+```
+
+The template is recorded in `.och/config.json`, so plain `och` keeps using it. Passing a
+different `--template` prompts `switch to 'unity'? [y/N]`; `--allow-template-switch` skips
+the prompt and non-interactive stdin refuses. `och rebuild` rebuilds the image without
+cache and removes any stale container; **the volume (and your sessions) is kept**.
+
+Template `opencode.json` and `keys/` *replace* the user-level ones rather than merging. A
+template `Dockerfile` is normally `FROM ghcr.io/anomalyco/opencode:latest` plus extra
+packages — the stock image is Alpine with no node/npm, so install what you need.
 
 ## Isolation and security
 

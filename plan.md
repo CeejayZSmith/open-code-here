@@ -86,21 +86,53 @@ environment state. `och` writes `.och/.gitignore` containing `*`.
 ```jsonc
 {
   "version": 1,
-  "projectId": "3f2a9c1e-5b2d-4f8a-9c71-0d2e6b4a8f11"
+  "projectId": "3f2a9c1e-5b2d-4f8a-9c71-0d2e6b4a8f11",
+  "template": "dotnet"
 }
 ```
 
 - `projectId` is a random GUID generated once, on first run, and never regenerated.
 - It is machine-local: another machine running `och` on the same checkout gets its own
   `.och/` and therefore its own container and volume.
-- Designed to grow: `template` / `image` overrides will live here.
+- `template` records the chosen template so plain `och` keeps using it; absent means the
+  stock image.
 
-`och` is write-only towards `.och/` on first run; it never needs to write back after that,
-so nothing depends on opencode exiting cleanly. Sessions are not remembered — switch back
-to one from inside opencode.
+`och` writes `.och/` only at init and when the template changes, so nothing depends on
+opencode exiting cleanly. Sessions are not remembered — switch back to one from inside
+opencode.
 
 The file is loaded and created through a single `IProjectStore` port; JSON uses a
 source-generated serializer so NativeAOT stays an option later.
+
+---
+
+## Templates
+
+Templates package per-stack overrides. They live in the data directory,
+`$XDG_DATA_HOME/och/templates/<name>` (default `~/.local/share/och/templates/<name>`), with
+user templates in `$XDG_CONFIG_HOME/och/templates/<name>` (data dir wins on a clash).
+
+```text
+<data>/och/templates/dotnet/
+  template.json        # required: { "name", "description" }
+  Dockerfile           # optional: built as och-template-<name>
+  opencode.json        # optional: replaces the user-level mount
+  keys/                # optional: replaces the user-level keys mount
+```
+
+- Built-ins are embedded in the executable and installed into the data dir on first run
+  (never overwriting existing files, so edits survive upgrades). v1 ships `dotnet` and
+  `unity`; user-authored templates are read by the same lookup.
+- `opencode.json` and `keys/` **replace** the user-level ones rather than merging.
+- A `Dockerfile` is built on demand (`docker build --file ... --tag och-template-<name>`)
+  and its image replaces the stock one; without one the stock image is used.
+- The chosen template is persisted in `.och/config.json`. Passing a different `--template`
+  prompts to switch; `--allow-template-switch` skips the prompt and non-interactive stdin
+  refuses.
+- `och rebuild` rebuilds the image with `--no-cache`, force-removes the named container,
+  and runs. The volume is untouched, so sessions survive.
+- Designed to grow: directory mappings (mounting select subdirectories instead of the
+  whole project) will live in `template.json`. Nothing is built for that yet.
 
 ---
 
@@ -173,11 +205,14 @@ An explicit `och config` command to open these in `$EDITOR` is a later addition.
 ## Commands
 
 ```
-och init [DIR]   initialize a project directory (creates .och/)
-och [DIR]        run opencode (current directory if omitted)
-och --dry-run    print the docker command that would run, and exit
-och version      print version
-och help         print help
+och init [DIR]           initialize a project directory (creates .och/)
+och init --template T    initialize with a template
+och [DIR]                run opencode (current directory if omitted)
+och --template T         run with a template (prompts to switch if it differs)
+och rebuild [DIR]        rebuild the image and container, then run
+och --dry-run            print the docker command that would run, and exit
+och version              print version
+och help                 print help
 ```
 
 `och` refuses to run in a directory that has not been initialized with `och init`; it
@@ -301,11 +336,14 @@ contained change.
 ```text
 1. Resolve project directory (argument or cwd); fail if it does not exist.
 2. ProjectStore.Open: load an initialized project, or fail (not initialized).
-3. IOpenCodeHereConfigStore.Ensure: create ~/.config/och defaults if missing.
-4. Build OpenCodeRun from the above.
-5. If --dry-run: render docker argv to stdout and return 0.
-6. IContainerRuntime.EnsureVolumeOwnedAsync(volume, uid, gid).
-7. IContainerRuntime.RunInteractiveAsync(run) -> streams opencode; return its exit code.
+3. Resolve the template: recorded one, or --template (prompting on switch), and persist.
+4. IOpenCodeHereConfigStore.Ensure; template opencode.json/keys replace those paths.
+5. ITemplateImageBuilder.EnsureImageAsync: build the template Dockerfile if any.
+6. Build OpenCodeRun from the above.
+7. If --dry-run: render docker argv to stdout and return 0.
+8. If rebuild: IContainerRuntime.RemoveContainerAsync.
+9. IContainerRuntime.EnsureVolumeOwnedAsync(volume, uid, gid).
+10. IContainerRuntime.RunInteractiveAsync(run) -> streams opencode; return its exit code.
 ```
 
 ---
@@ -401,7 +439,9 @@ Notes:
 
 | Later feature           | Where it lands                                                   |
 |-------------------------|------------------------------------------------------------------|
-| Custom images/templates | `config.json` field → `OpenCodeRun.Image`; no CLI change needed  |
+| Directory mappings      | new field on `template.json` → `OpenCodeRun` mounts              |
+| Custom images per project | `config.json` field → `OpenCodeRun.Image`                       |
+| User-authored templates | already read from `$XDG_CONFIG_HOME/och/templates`               |
 | Extra directories (`-d`) | new `ContainerMount`s on `OpenCodeRun` + a `CommandBuilder` option |
 | `och config`            | new `ICliCommand` in `OpenCodeHere.Cli`, use case in `OpenCodeHere.Core`           |
 | `install` / `uninstall` | new commands; labels already on every resource                   |
