@@ -6,14 +6,45 @@
     "dockerfile": "Dockerfile",
     "pinEnv": "OCH_UNITY_IMAGE"
   },
-  "mounts": [
-    { "source": "${PROJECT}/Assets",          "target": "/workspace/main/Assets",          "readonly": false, "create": true },
-    { "source": "${PROJECT}/ProjectSettings", "target": "/workspace/main/ProjectSettings", "readonly": false, "create": true },
-    { "source": "${PROJECT}/Packages",        "target": "/workspace/main/Packages",        "readonly": false, "create": true }
-  ],
+  "project": {
+    "isolateKnownToolOutput": true,
+    "synced": [
+      { "path": "Assets" },
+      { "path": "Packages" },
+      { "path": "ProjectSettings" },
+      { "path": "UserSettings" },
+      { "path": "ProjectVersion.txt", "type": "file" },
+      { "path": "README.md", "type": "file" },
+      { "path": "LICENSE.md", "type": "file" },
+      { "path": "CHANGELOG.md", "type": "file" },
+      { "path": "THIRD PARTY NOTICES.md", "type": "file" },
+      { "path": ".gitignore", "type": "file", "readonly": true },
+      { "path": ".gitattributes", "type": "file", "readonly": true }
+    ],
+    "private": [
+      { "path": "Library" },
+      { "path": "Logs" },
+      { "path": "Temp" },
+      { "path": "obj" },
+      { "path": "Build" },
+      { "path": "Builds" },
+      { "path": "MemoryCaptures" },
+      { "path": "Recordings" },
+      { "path": ".vs" },
+      { "path": ".idea" },
+      { "path": ".vscode" },
+      { "path": "*.csproj" },
+      { "path": "*.sln" },
+      { "path": "*.slnx" },
+      { "path": "*.pidb" },
+      { "path": "*.userprefs" },
+      { "path": "*.unityproj" },
+      { "path": "*.csproj.meta" },
+      { "path": "*.sln.meta" }
+    ]
+  },
   "volumes": [
-    { "name": "unity-home", "target": "/home/opencode/.local" },
-    { "name": "unity-main", "target": "/workspace/main" }
+    { "name": "unity-home", "target": "/home/opencode/.local" }
   ],
   "env": [
     "UNITY_SERIAL",

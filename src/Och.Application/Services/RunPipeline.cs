@@ -67,22 +67,22 @@ public sealed class RunPipeline
 
         outcome.Add("image", StepOutcome.Done(image.Value));
 
-        // 3. volumes
+        // 3. volumes (template volumes + any volumes declared inside the project layout)
         var labels = ManagedLabels(options.ProjectDir);
-        foreach (var volume in template.Volumes ?? [])
+        var volumeNames = AllVolumeNames(template, options.ProjectDir);
+        foreach (var (name, _) in volumeNames)
         {
-            var name = ProjectIdentity.VolumeName(options.ProjectDir, volume.Name);
             var volResult = await _runtime.EnsureVolumeAsync(name, labels, ct);
             if (volResult.IsFailure)
             {
-                return outcome.Add($"volume {volume.Name}", StepOutcome.Failed(volResult.Error!));
+                return outcome.Add($"volume {name}", StepOutcome.Failed(volResult.Error!));
             }
 
             // Upgrading from the pre-project-scoped naming: keep the data the user already has.
             var exists = await _runtime.VolumeExistsAsync(name, ct);
             if (exists.IsSuccess && !exists.Value)
             {
-                var legacy = ProjectIdentity.LegacyVolumeName(templateName, volume.Name);
+                var legacy = ProjectIdentity.LegacyVolumeName(templateName, LegacyVolumeSuffix(options.ProjectDir, name));
                 var legacyExists = await _runtime.VolumeExistsAsync(legacy, ct);
                 if (legacyExists.IsSuccess && legacyExists.Value)
                 {
@@ -94,14 +94,14 @@ public sealed class RunPipeline
 
         // 3b. fix volume ownership once (Docker copies image content into new volumes as
         // root, leaving dirs the run uid can't write). Gated by a sentinel per volume.
-        if (template.Volumes is { Count: > 0 } && !options.DryRun)
+        if (volumeNames.Count > 0 && !options.DryRun)
         {
             onProgress?.Invoke("fixing volume ownership");
             // Build a throwaway spec with the image so the one-shots can run.
             var probeSpec = _runProject.Assemble(template, state, options, image.Value);
             if (probeSpec.IsSuccess)
             {
-                await FixVolumeOwnershipAsync(template, probeSpec.Value, options, ct);
+                await FixVolumeOwnershipAsync(volumeNames, probeSpec.Value, options, ct);
             }
         }
 
@@ -117,13 +117,28 @@ public sealed class RunPipeline
         var baseSpec = specResult.Value;
         outcome.RunSpec = baseSpec;
 
-        // 4b. create any host mount sources the template asked to create (Assets, etc.),
-        // so Docker doesn't create them root-owned.
+        // 4b. create any missing host mount *directories* the template asked to create
+        // (Assets, etc.), so Docker doesn't create them root-owned. File targets (e.g.
+        // ProjectVersion.txt) are optional and simply aren't mounted when absent.
         foreach (var mount in baseSpec.Mounts)
         {
-            if (mount.Create && mount.Source is { } src && !_fs.DirectoryExists(src))
+            if (mount.Create && mount.Source is { } src && !_fs.FileExists(src) && !_fs.DirectoryExists(src))
             {
                 _fs.EnsureDirectory(src);
+            }
+        }
+
+        // 3c. keep tool output out of version control (layout templates only).
+        if (template.Project is { ManageGitIgnore: true } layout)
+        {
+            var ignore = layout.Private
+                .Select(v => "/" + v.Path.Trim().TrimStart('/'))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var added = GitIgnore.EnsureEntries(_fs, options.ProjectDir, ignore);
+            if (added > 0)
+            {
+                onProgress?.Invoke($"added {added} entr{(added == 1 ? "y" : "ies")} to .gitignore");
             }
         }
 
@@ -167,15 +182,14 @@ public sealed class RunPipeline
     }
 
     private async Task FixVolumeOwnershipAsync(
-        Template template,
+        IReadOnlyList<(string VolumeName, string Target)> volumes,
         ContainerRunSpec probeSpec,
         RunOptions options,
         CancellationToken ct)
     {
-        foreach (var volume in template.Volumes ?? [])
+        foreach (var (name, target) in volumes)
         {
-            var name = ProjectIdentity.VolumeName(options.ProjectDir, volume.Name);
-            var mount = new ContainerMount { VolumeName = name, Target = volume.Target };
+            var mount = new ContainerMount { VolumeName = name, Target = target };
 
             // Root one-shot: fix ownership of the volume. Run every time (cheap; chown of an
             // already-correct tree is fast) so a dir created root-owned by a prior run or by
@@ -192,13 +206,38 @@ public sealed class RunPipeline
                 Command =
                 [
                     "sh", "-c",
-                    $"chown -R {options.Uid}:{options.Gid} {volume.Target} && touch {volume.Target}/.och-owner-ok",
+                    $"chown -R {options.Uid}:{options.Gid} {target} && touch {target}/.och-owner-ok",
                 ],
             };
 
             await _runtime.RunOneShotAsync(spec, ct);
         }
     }
+
+    /// <summary>Every named volume a run needs: template volumes plus project-layout volumes.</summary>
+    private static List<(string VolumeName, string Target)> AllVolumeNames(Template template, string projectDir)
+    {
+        var result = new List<(string, string)>();
+        foreach (var volume in template.Volumes ?? [])
+        {
+            result.Add((ProjectIdentity.VolumeName(projectDir, volume.Name), volume.Target));
+        }
+
+        if (template.Project is { } layout)
+        {
+            foreach (var vol in layout.Private)
+            {
+                var name = "private-" + RunProject.PrivateVolumeName(vol);
+                result.Add((ProjectIdentity.VolumeName(projectDir, name), "/workspace/main/private/" + RunProject.PrivateVolumeName(vol)));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Volume name without the project prefix, for legacy-volume adoption.</summary>
+    private static string LegacyVolumeSuffix(string projectDir, string scopedName) =>
+        scopedName[$"och-{ProjectIdentity.Hash(projectDir)}-".Length..];
 
     private async Task<StepOutcome> RunSetupStepsAsync(
         Template template,

@@ -75,11 +75,19 @@ public sealed class RunProject
         var command = BuildOpenCodeCommand(session, options.Debug);
 
         var mounts = new List<ContainerMount>();
-        AddTemplateMounts(mounts, template, projectDir, home, options);
-        AddTemplateVolumes(mounts, template, projectDir);
+        if (template.Project is { } layout)
+        {
+            AddProjectLayout(mounts, layout, projectDir, home);
+        }
+        else
+        {
+            AddTemplateMounts(mounts, template, projectDir, home, options);
+            AddTemplateVolumes(mounts, template, projectDir);
+        }
+
         AddExternalMounts(mounts, state, options);
         AddHostConfigMounts(mounts);
-        EnsureWorkspaceMain(mounts, projectDir);
+        EnsureWorkspaceMain(mounts, projectDir, bindProject: template.Project is null);
 
         var labels = new Dictionary<string, string>
         {
@@ -144,28 +152,113 @@ public sealed class RunProject
     }
 
     /// <summary>
-    /// Guarantee /workspace/main exists as the working directory. If neither a template mount
-    /// nor a template volume targets it, mount the whole project there writable. Templates
-    /// that mount only subfolders (e.g. unity) also provide a volume at /workspace/main, so
-    /// this fallback never exposes the full project in that case.
+    /// Guarantee /workspace/main exists as the working directory. Legacy templates bind the
+    /// whole project there writable. A <see cref="ProjectLayout"/> template must never do that
+    /// (only its listed paths may be on the host), so it gets an och volume instead.
     /// </summary>
-    private static void EnsureWorkspaceMain(List<ContainerMount> mounts, string projectDir)
+    private static void EnsureWorkspaceMain(List<ContainerMount> mounts, string projectDir, bool bindProject)
     {
         if (mounts.Any(m => m.Target == "/workspace/main"))
         {
             return;
         }
 
-        mounts.Insert(0, new ContainerMount
-        {
-            Source = projectDir,
-            Target = "/workspace/main",
-            Readonly = false,
-        });
+        mounts.Insert(0, bindProject
+            ? new ContainerMount { Source = projectDir, Target = "/workspace/main", Readonly = false }
+            : new ContainerMount { VolumeName = ProjectIdentity.VolumeName(projectDir, "main"), Target = "/workspace/main" });
     }
 
-    private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string projectDir)
+    /// <summary>
+    /// Project-layout mounts, shallowest first so deeper paths overlay their parents:
+    /// <list type="bullet">
+    /// <item>the project root is an och volume (build output stays in och);</item>
+    /// <item>every <see cref="ProjectSyncMount"/> is a host bind (read-write by default);</item>
+    /// <item>every <see cref="ProjectPrivateVolume"/> is an och named volume.</item>
+    /// </list>
+    /// Only listed sync paths are ever visible from the host project.
+    /// </summary>
+    private void AddProjectLayout(List<ContainerMount> mounts, ProjectLayout layout, string projectDir, string home)
     {
+        var planned = new List<ContainerMount>
+        {
+            new() { VolumeName = ProjectIdentity.VolumeName(projectDir, "main"), Target = "/workspace/main" },
+        };
+
+        foreach (var sync in layout.Synced)
+        {
+            if (ProjectDirectory.IsPattern(sync.Path))
+            {
+                // Project-root glob (e.g. *.csproj): mirror each matching file read-only.
+                foreach (var file in ProjectDirectory.ExpandFiles(_fs, projectDir, sync.Path))
+                {
+                    planned.Add(new ContainerMount
+                    {
+                        Source = file,
+                        Target = "/workspace/main/" + Path.GetFileName(file),
+                        Readonly = true,
+                    });
+                }
+
+                continue;
+            }
+
+            var source = ProjectDirectory.Resolve(projectDir, sync.Path, home);
+            var isFile = sync.Type == ProjectSyncType.File || (!_fs.DirectoryExists(source) && _fs.FileExists(source));
+
+            // Optional files (ProjectVersion.txt, README.md, .gitignore, ...) are mounted only
+            // when they exist; a missing bind source would otherwise become a directory.
+            if (isFile && !_fs.FileExists(source))
+            {
+                continue;
+            }
+
+            planned.Add(new ContainerMount
+            {
+                Source = source,
+                Target = ProjectDirectory.ContainerPath(sync.Path),
+                Readonly = sync.Readonly,
+                Create = !isFile,
+            });
+        }
+
+        foreach (var vol in layout.Private)
+        {
+            planned.Add(new ContainerMount
+            {
+                VolumeName = ProjectIdentity.VolumeName(projectDir, "private-" + PrivateVolumeName(vol)),
+                Target = "/workspace/main/private/" + PrivateVolumeName(vol),
+            });
+        }
+
+        var byDepth = planned.OrderBy(m => m.Target.Count(c => c == '/')).ThenBy(m => m.Target, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var mount in byDepth)
+        {
+            if (seen.Add(mount.Target))
+            {
+                mounts.Add(mount);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stable, distinct folder/volume name for a private project path. Globs become readable
+    /// names (<c>*.csproj</c> -&gt; <c>glob-csproj</c>) so different patterns never collide.
+    /// </summary>
+    public static string PrivateVolumeName(ProjectPrivateVolume vol)
+    {
+        if (vol.Name is { Length: > 0 } explicitName)
+        {
+            return explicitName;
+        }
+
+        return vol.Path.Trim().Trim('/')
+            .Replace("*", "glob-")
+            .Replace('.', '_')
+            .Replace(' ', '-');
+    }
+
+    private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string projectDir)    {
         foreach (var volume in template.Volumes ?? [])
         {
             if (mounts.Any(m => m.Target == volume.Target))
