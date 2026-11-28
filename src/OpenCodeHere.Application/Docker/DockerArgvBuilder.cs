@@ -62,8 +62,15 @@ public static class DockerArgvBuilder
         argv.Add("och.managed=true");
         argv.Add("--label");
         argv.Add($"och.project={run.ContainerName}");
-        argv.Add("--entrypoint");
-        argv.Add("opencode");
+
+        // Stock image: its entrypoint is already opencode. Template images bring their
+        // own entrypoint, which does setup and then execs opencode.
+        if (!run.UseImageEntrypoint)
+        {
+            argv.Add("--entrypoint");
+            argv.Add("opencode");
+        }
+
         argv.Add(run.Image);
 
         return argv;
