@@ -104,7 +104,7 @@ public interface IConfigStore
 
 public sealed record SeedReport(IReadOnlyList<string> Created, IReadOnlyList<string> Skipped);
 
-/// <summary>Reads and writes <c>&lt;project&gt;/.och/state.json</c>.</summary>
+/// <summary>Reads and writes per-project state (XDG data dir; legacy <c>/// <summary>Reads and writes <c>&lt;project&gt;/.och/state.json</c>.</summary>lt;project/// <summary>Reads and writes <c>&lt;project&gt;/.och/state.json</c>.</summary>gt;/.och/</c> is migrated).</summary>
 public interface IStateStore
 {
     Result<ProjectState?> Load(string projectDir);

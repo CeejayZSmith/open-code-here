@@ -1,7 +1,7 @@
 namespace Och.Application.Models;
 
 /// <summary>
-/// Per-project state persisted in <c>&lt;project&gt;/.och/state.json</c>. Version 1 layout.
+/// Per-project state persisted under the XDG data dir. Version 1 layout.
 /// </summary>
 public sealed record ProjectState
 {
