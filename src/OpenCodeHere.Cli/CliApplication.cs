@@ -85,7 +85,8 @@ public sealed class CliApplication
             writer.WriteLine($"usage: {Name} [options]{argument}");
             foreach (var (name, help) in @default.Options)
             {
-                writer.WriteLine($"  --{name,-22} {help}");
+                var label = @default.TakesValue(name) ? $"--{name} VALUE" : $"--{name}";
+                writer.WriteLine($"  {label,-22} {help}");
             }
 
             writer.WriteLine(string.Empty);

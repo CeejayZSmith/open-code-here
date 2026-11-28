@@ -25,6 +25,8 @@ public sealed class CommandBuilder
 
     internal IReadOnlyList<(string Name, string Help)> Options => [.. _flags, .. _options];
 
+    internal bool TakesValue(string name) => _options.Any(o => o.Name == name);
+
     internal bool IsDefault { get; private set; }
 
     public static CommandBuilder Create(string name, string description) => new(name, description);
