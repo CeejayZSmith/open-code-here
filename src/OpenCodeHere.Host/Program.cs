@@ -5,7 +5,7 @@ using OpenCodeHere.Core.OpenCode;
 using OpenCodeHere.Core.Projects;
 using OpenCodeHere.Core.Templates;
 using OpenCodeHere.Host.Docker;
-using OpenCodeHere.Host.Io;
+using OpenCodeHere.Host.IO;
 
 if (!OperatingSystem.IsLinux())
 {
