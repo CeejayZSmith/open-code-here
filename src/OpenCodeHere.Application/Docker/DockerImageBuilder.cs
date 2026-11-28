@@ -1,8 +1,8 @@
 using OpenCodeHere.Core.Results;
 using OpenCodeHere.Core.Templates;
-using OpenCodeHere.Host.Process;
+using OpenCodeHere.Application.Process;
 
-namespace OpenCodeHere.Host.Docker;
+namespace OpenCodeHere.Application.Docker;
 
 /// <summary>Builds a template's Dockerfile into <c>och-template-&lt;name&gt;</c>.</summary>
 public sealed class DockerImageBuilder : ITemplateImageBuilder

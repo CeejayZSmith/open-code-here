@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenCodeHere.CLI\OpenCodeHere.CLI.csproj" />
-    <ProjectReference Include="..\..\src\OpenCodeHere.Host\OpenCodeHere.Host.csproj" />
+    <ProjectReference Include="..\..\src\OpenCodeHere.Application\OpenCodeHere.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

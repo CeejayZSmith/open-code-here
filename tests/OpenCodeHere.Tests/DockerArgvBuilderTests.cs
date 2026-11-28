@@ -1,6 +1,6 @@
 using OpenCodeHere.Core.Config;
 using OpenCodeHere.Core.OpenCode;
-using OpenCodeHere.Host.Docker;
+using OpenCodeHere.Application.Docker;
 
 namespace OpenCodeHere.Tests;
 

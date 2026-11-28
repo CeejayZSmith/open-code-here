@@ -21,8 +21,8 @@ convenience:
 
 ```sh
 dotnet build -c Release
-dotnet run --project src/OpenCodeHere.Host -- init --project-directory ~/code/project
-dotnet run --project src/OpenCodeHere.Host -- --project-directory ~/code/project
+dotnet run --project src/OpenCodeHere.Application -- init --project-directory ~/code/project
+dotnet run --project src/OpenCodeHere.Application -- --project-directory ~/code/project
 ```
 
 `och` refuses to run in a directory that hasn't been initialized with `och init` (like
@@ -137,5 +137,5 @@ dotnet test
 ```
 
 The solution is split into `OpenCodeHere.Core` (domain and use cases, no I/O), `OpenCodeHere.CLI` (command
-API, parsing, help, no Docker), and `OpenCodeHere.Host` (executable, composition root, Docker and
+API, parsing, help, no Docker), and `OpenCodeHere.Application` (executable, composition root, Docker and
 filesystem adapters).

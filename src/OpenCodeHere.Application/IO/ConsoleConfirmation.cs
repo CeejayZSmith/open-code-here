@@ -1,7 +1,7 @@
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Results;
 
-namespace OpenCodeHere.Host.IO;
+namespace OpenCodeHere.Application.IO;
 
 /// <summary>Asks on the terminal; refuses when stdin is not interactive.</summary>
 public sealed class ConsoleConfirmation : IUserConfirmation

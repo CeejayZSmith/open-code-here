@@ -4,7 +4,7 @@
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>och</AssemblyName>
-    <RootNamespace>OpenCodeHere.Host</RootNamespace>
+    <RootNamespace>OpenCodeHere.Application</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

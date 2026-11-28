@@ -4,7 +4,7 @@ using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Projects;
 using OpenCodeHere.Core.Results;
 
-namespace OpenCodeHere.Host.IO;
+namespace OpenCodeHere.Application.IO;
 
 /// <summary>Owns a project's <c>.och/</c> directory: <c>.gitignore</c> and <c>config.json</c>.</summary>
 public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore

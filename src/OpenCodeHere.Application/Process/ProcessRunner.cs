@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace OpenCodeHere.Host.Process;
+namespace OpenCodeHere.Application.Process;
 
 /// <summary>Runs a child process, capturing output or forwarding the terminal.</summary>
 public static class ProcessRunner

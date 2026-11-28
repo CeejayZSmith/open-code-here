@@ -1,6 +1,6 @@
 using OpenCodeHere.Core.OpenCode;
 
-namespace OpenCodeHere.Host.Docker;
+namespace OpenCodeHere.Application.Docker;
 
 /// <summary>All docker argv construction. The dry-run output comes from the same code that runs.</summary>
 public static class DockerArgvBuilder
