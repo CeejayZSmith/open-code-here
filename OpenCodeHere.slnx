@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenCodeHere.Cli/OpenCodeHere.Cli.csproj" />
+    <Project Path="src/OpenCodeHere.Core/OpenCodeHere.Core.csproj" />
+    <Project Path="src/OpenCodeHere.Host/OpenCodeHere.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenCodeHere.Tests/OpenCodeHere.Tests.csproj" />
+  </Folder>
+</Solution>

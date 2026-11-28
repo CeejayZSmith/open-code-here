@@ -1,0 +1,58 @@
+using OpenCodeHere.Core.Config;
+using OpenCodeHere.Core.OpenCode;
+using OpenCodeHere.Host.Docker;
+
+namespace OpenCodeHere.Tests;
+
+public sealed class DockerArgvBuilderTests
+{
+    private static OpenCodeRun Run(SecretInputs? secrets = null) => new()
+    {
+        Image = OpenCodeRun.DefaultImage,
+        ProjectDirectory = "/home/me/project",
+        ContainerName = "och-abc",
+        VolumeName = "och-abc-data",
+        Uid = 1000,
+        Gid = 1001,
+        Secrets = secrets ?? new SecretInputs(null, null, null),
+        Environment = new Dictionary<string, string> { ["TERM"] = "xterm-256color" },
+    };
+
+    [Fact]
+    public void Run_HasIsolationFlagsAndNoDockerSocket()
+    {
+        var argv = DockerArgvBuilder.Run(Run());
+
+        Assert.Equal(["--rm", "-it"], argv.Skip(2).Take(2));
+        Assert.Contains("--user", argv);
+        Assert.Contains("1000:1001", argv);
+        Assert.Contains("--security-opt", argv);
+        Assert.Contains("no-new-privileges", argv);
+        Assert.DoesNotContain(argv, a => a.Contains("docker.sock"));
+        Assert.Contains("/home/me/project:/workspace", argv);
+    }
+
+    [Fact]
+    public void Run_MountsSecretsOnlyWhenPresent()
+    {
+        var without = DockerArgvBuilder.Run(Run());
+        Assert.DoesNotContain("--env-file", without);
+
+        var with = DockerArgvBuilder.Run(Run(new SecretInputs("/cfg/opencode.json", "/cfg/keys", "/cfg/secrets.env")));
+        Assert.Contains("/cfg/opencode.json:/och/.config/opencode/opencode.json:ro", with);
+        Assert.Contains("/cfg/keys:/run/och/keys:ro", with);
+        Assert.Contains("--env-file", with);
+        Assert.Contains("/cfg/secrets.env", with);
+    }
+
+    [Fact]
+    public void Ownership_OverridesEntrypointAndRunsAsRoot()
+    {
+        var argv = DockerArgvBuilder.Ownership(Run());
+
+        Assert.Contains("0:0", argv);
+        Assert.Contains("--entrypoint", argv);
+        Assert.Contains("sh", argv);
+        Assert.Contains(argv, a => a.Contains("chown -R 1000:1001 /och"));
+    }
+}
