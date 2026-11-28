@@ -92,4 +92,32 @@ public sealed class CliApplicationTests
         Assert.Contains("--dry-run", writer.Out.ToString());
         Assert.Contains("run", writer.Out.ToString());
     }
+
+    [Fact]
+    public async Task HelpForCommand_ShowsThatCommandsUsage()
+    {
+        var (code, writer, _) = await Run("help", "run");
+
+        Assert.Equal(0, code);
+        Assert.Contains("usage: och run", writer.Out.ToString());
+        Assert.Contains("Run", writer.Out.ToString());
+    }
+
+    [Fact]
+    public async Task HelpForUnknownCommand_IsUsageError()
+    {
+        var (code, writer, _) = await Run("help", "nope");
+
+        Assert.Equal(CLIApplication.UsageError, code);
+        Assert.Contains("nope", writer.Err.ToString());
+    }
+
+    [Fact]
+    public async Task DoubleDashHelp_ShowsOverview()
+    {
+        var (code, writer, _) = await Run("--help");
+
+        Assert.Equal(0, code);
+        Assert.Contains("commands:", writer.Out.ToString());
+    }
 }

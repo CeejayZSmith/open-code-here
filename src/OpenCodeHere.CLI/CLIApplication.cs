@@ -24,7 +24,7 @@ public sealed class CLIApplication
 
     public IReadOnlyList<CommandBuilder> Commands => _commands;
 
-    public CommandBuilder? Default => _commands.FirstOrDefault(c => c.IsDefault);
+    public CommandBuilder? Default { get; private set; }
 
     public static CLIApplication Create(string name, string description) => new(name, description);
 
@@ -36,13 +36,25 @@ public sealed class CLIApplication
         }
 
         _commands.Add(command);
+        if (command.IsDefault)
+        {
+            Default = command;
+        }
+
         return this;
     }
 
     /// <summary>Routes <c>och</c> and <c>och COMMAND ...</c> and maps failures to exit codes.</summary>
     public async Task<int> RunAsync(string[] args, CommandContext context)
     {
-        AddHelpCommand();
+        if (!_commands.Any(c => c.Name == "help"))
+        {
+            Add(CommandBuilder.Create("help", "Print help")
+                .WithAlias("--help")
+                .WithArgument("command to describe (default: all commands)")
+                .WithHandler((parsed, c) =>
+                    new HelpCommand(this).ExecuteAsync(new HelpArgs(parsed.Positional), c)));
+        }
 
         var (command, rest) = Resolve(args);
         if (command is null)
@@ -62,42 +74,9 @@ public sealed class CLIApplication
         }
     }
 
-    private void AddHelpCommand()
-    {
-        if (_commands.Any(c => c.Name == "help"))
-        {
-            return;
-        }
-
-        Add(CommandBuilder.Create("help", "Print help").WithHandler((_, context) =>
-            ValueTask.FromResult(ShowHelp(context.Out))));
-    }
-
     public int ShowHelp(ICLIWriter writer)
     {
-        writer.WriteLine($"{Name} - {Description}");
-        writer.WriteLine(string.Empty);
-
-        var @default = Default;
-        if (@default is not null)
-        {
-            writer.WriteLine($"usage: {Name} [options]");
-            foreach (var (name, help) in @default.Options)
-            {
-                var label = @default.TakesValue(name) ? $"--{name} VALUE" : $"--{name}";
-                writer.WriteLine($"  {label,-26} {help}");
-            }
-
-            writer.WriteLine(string.Empty);
-        }
-
-        writer.WriteLine("commands:");
-        foreach (var command in _commands)
-        {
-            var suffix = command.IsDefault ? "  (default)" : string.Empty;
-            writer.WriteLine($"  {command.Name,-12} {command.Description}{suffix}");
-        }
-
+        Help.ShowOverview(this, writer);
         return Success;
     }
 
@@ -110,14 +89,14 @@ public sealed class CLIApplication
         }
 
         var first = args[0];
+        var named = _commands.FirstOrDefault(c => c.Name == first || c.Aliases.Contains(first));
+        if (named is not null)
+        {
+            return (named, args[1..]);
+        }
+
         if (!first.StartsWith('-'))
         {
-            var command = _commands.FirstOrDefault(c => c.Name == first || c.Aliases.Contains(first));
-            if (command is not null)
-            {
-                return (command, args[1..]);
-            }
-
             // A bare word is not a directory any more: project directories are explicit.
             return (null, []);
         }
