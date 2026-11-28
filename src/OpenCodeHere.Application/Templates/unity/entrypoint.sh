@@ -12,9 +12,12 @@ if [ -d "$skills_src" ]; then
   stamp="$(find "$skills_src" -type f -name SKILL.md -exec cat {} + | sha256sum | cut -d' ' -f1)"
   if [ "$(cat "${skills_dst}/.stamp" 2>/dev/null)" != "$stamp" ]; then
     rm -rf "$skills_dst"
-    mkdir -p "$skills_dst"
-    cp -R "$skills_src"/. "$skills_dst"/
-    printf '%s\n' "$stamp" > "${skills_dst}/.stamp"
+    mkdir -p "$skills_dst" 2>/dev/null
+    if cp -R "$skills_src"/. "$skills_dst"/ 2>/dev/null; then
+      printf '%s\n' "$stamp" > "${skills_dst}/.stamp"
+    else
+      echo "och: could not install Unity skills into ${skills_dst}" >&2
+    fi
   fi
 fi
 
