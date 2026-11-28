@@ -36,6 +36,12 @@ public sealed class DryRunContainerRuntime : IContainerRuntime
         return Task.FromResult(Result<Unit>.Ok(default));
     }
 
+    public Task<Result<bool>> VolumeExistsAsync(string name, CancellationToken ct = default) =>
+        Task.FromResult(Result<bool>.Ok(false));
+
+    public Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default) =>
+        Task.FromResult(Result<Unit>.Ok(default));
+
     public Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(
         IReadOnlyDictionary<string, string> labels, ManagedResource kinds, CancellationToken ct = default) =>
         Task.FromResult(Result<IReadOnlyList<string>>.Ok([]));

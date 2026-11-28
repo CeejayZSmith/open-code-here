@@ -84,6 +84,44 @@ public sealed class DockerContainerRuntime : IContainerRuntime
             : Result<Unit>.Fail($"docker volume create failed: {created.Value.StdErr.Trim()}");
     }
 
+    public async Task<Result<bool>> VolumeExistsAsync(string name, CancellationToken ct = default)
+    {
+        var result = await _runner.RunAsync(new ProcessSpec("docker", ["volume", "inspect", name]), ct);
+        return result.IsSuccess
+            ? Result<bool>.Ok(result.Value.Succeeded)
+            : Result<bool>.Fail(result.Error!, result.FailureKind);
+    }
+
+    public async Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default)
+    {
+        // A throwaway root container with both volumes mounted: copy contents (and dotfiles)
+        // of the old volume into the new one. cp -a preserves ownership/modes.
+        var spec = new ContainerRunSpec
+        {
+            Image = "alpine:3.20",
+            Uid = 0,
+            Gid = 0,
+            Interactive = false,
+            AutoRemove = true,
+            Mounts =
+            [
+                new ContainerMount { VolumeName = from, Target = "/from" },
+                new ContainerMount { VolumeName = to, Target = "/to" },
+            ],
+            Command = ["sh", "-c", "cp -a /from/. /to/ || { status=$?; [ $status -eq 1 ] && [ -z \"$(ls -A /from)\" ] && exit 0; exit $status; }"],
+        };
+
+        var result = await RunOneShotAsync(spec, ct);
+        if (result.IsFailure)
+        {
+            return Result<Unit>.Fail(result.Error!, result.FailureKind);
+        }
+
+        return result.Value == 0
+            ? Result<Unit>.Ok(default)
+            : Result<Unit>.Fail($"docker volume copy {from} -> {to} failed (exit {result.Value})");
+    }
+
     public async Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(
         IReadOnlyDictionary<string, string> labels,
         ManagedResource kinds,

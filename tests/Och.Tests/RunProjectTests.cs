@@ -40,7 +40,7 @@ public sealed class RunProjectTests
         var result = sut.Assemble(template, null, Options("/proj"), "img:1");
 
         var vol = Assert.Single(result.Value.Mounts, m => m.Target == "/home/opencode/.local");
-        Assert.Equal(ProjectIdentity.VolumeName("full", "home"), vol.VolumeName);
+        Assert.Equal(ProjectIdentity.VolumeName("/proj", "home"), vol.VolumeName);
         Assert.Null(vol.Source);
     }
 

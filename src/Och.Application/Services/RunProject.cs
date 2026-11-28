@@ -76,7 +76,7 @@ public sealed class RunProject
 
         var mounts = new List<ContainerMount>();
         AddTemplateMounts(mounts, template, projectDir, home, options);
-        AddTemplateVolumes(mounts, template, template.Name ?? options.TemplateName);
+        AddTemplateVolumes(mounts, template, projectDir);
         AddExternalMounts(mounts, state, options);
         AddHostConfigMounts(mounts);
         EnsureWorkspaceMain(mounts, projectDir);
@@ -164,7 +164,7 @@ public sealed class RunProject
         });
     }
 
-    private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string templateName)
+    private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string projectDir)
     {
         foreach (var volume in template.Volumes ?? [])
         {
@@ -175,7 +175,7 @@ public sealed class RunProject
 
             mounts.Add(new ContainerMount
             {
-                VolumeName = ProjectIdentity.VolumeName(templateName, volume.Name),
+                VolumeName = ProjectIdentity.VolumeName(projectDir, volume.Name),
                 Target = volume.Target,
             });
         }

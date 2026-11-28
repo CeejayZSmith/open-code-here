@@ -15,6 +15,12 @@ public interface IContainerRuntime
 
     Task<Result<Unit>> EnsureVolumeAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken ct = default);
 
+    /// <summary>True when a named volume already exists (used to tell a fresh volume from a legacy one).</summary>
+    Task<Result<bool>> VolumeExistsAsync(string name, CancellationToken ct = default);
+
+    /// <summary>Copy every file from one named volume into another (destination should be empty).</summary>
+    Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default);
+
     /// <summary>Remove containers/volumes/images matching the labels (label filter, never name globbing).</summary>
     Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(
         IReadOnlyDictionary<string, string> labels,
