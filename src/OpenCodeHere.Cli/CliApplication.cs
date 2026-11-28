@@ -8,6 +8,7 @@ public sealed class CliApplication
     public const int Error = 1;
     public const int UsageError = 2;
     public const int MissingDependency = 3;
+    public const int NotInitialized = 128;
 
     private readonly List<CommandBuilder> _commands = [];
 

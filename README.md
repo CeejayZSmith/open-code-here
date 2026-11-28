@@ -1,40 +1,48 @@
-# och
+# OpenCodeHere
 
-`och` (or `open-code-here`) runs [opencode](https://opencode.ai) inside a Docker container
+OpenCodeHere (command `och`) runs [opencode](https://opencode.ai) inside a Docker container
 against a project directory, giving each project its own isolated container, volume, and
 session.
 
 ```sh
-och                 # run opencode for the current directory
-och ~/code/project  # run opencode for a specific directory, from anywhere
+och init ~/code/project   # initialize the project once
+och                       # run opencode for the current directory
+och ~/code/project        # run opencode for a specific directory, from anywhere
 ```
 
-Run it again and it opens a fresh session in the same container and volume. The project
-directory is mounted read-write; nothing else on the host is.
+Each run opens a fresh session in the same container and volume; use opencode's own
+commands to switch between past sessions. The project directory is mounted read-write;
+nothing else on the host is.
 
 ## Quickstart
 
-Requires .NET 10 to build and Docker to run:
+Requires .NET 10 to build and Docker to run. The executable keeps the name `och` for
+convenience:
 
 ```sh
 dotnet build -c Release
-dotnet run --project src/Och.Host -- ~/code/project
+dotnet run --project src/OpenCodeHere.Host -- init ~/code/project
+dotnet run --project src/OpenCodeHere.Host -- ~/code/project
 ```
+
+`och` refuses to run in a directory that hasn't been initialized with `och init` (like
+git, it fails with a `fatal:` error and suggests the command).
 
 | Command          | Description                                        |
 |------------------|----------------------------------------------------|
+| `och init [DIR]` | initialize a project directory (default: current)  |
 | `och [DIR]`      | run opencode (default command)                     |
 | `och --dry-run`  | print the docker command that would run, then exit |
 | `och version`    | print version                                      |
 | `och help`       | print help                                         |
 
-Exit codes: `0` ok, `1` error, `2` usage error, `3` missing dependency (Docker).
+Exit codes: `0` ok, `1` error, `2` usage error, `3` missing dependency (Docker),
+`128` not an initialized project.
 
 ## What `.och/` is
 
-On first run, `och` creates `.och/` in the project root. It is local development
-environment state and is **never committed** — `och` writes a `.och/.gitignore` containing
-`*`.
+`och init` creates `.och/` in the project root. It is local development environment state
+and is **never committed** — `och` writes a `.och/.gitignore` containing `*`.
 
 ```text
 <project>/.och/
@@ -93,6 +101,6 @@ dotnet build
 dotnet test
 ```
 
-The solution is split into `Och.Core` (domain and use cases, no I/O), `Och.Cli` (command
-API, parsing, help, no Docker), and `Och.Host` (executable, composition root, Docker and
+The solution is split into `OpenCodeHere.Core` (domain and use cases, no I/O), `OpenCodeHere.Cli` (command
+API, parsing, help, no Docker), and `OpenCodeHere.Host` (executable, composition root, Docker and
 filesystem adapters).

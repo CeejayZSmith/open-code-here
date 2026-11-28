@@ -4,5 +4,6 @@ public enum FailureKind
 {
     Usage,
     MissingDependency,
+    NotInitialized,
     Generic,
 }

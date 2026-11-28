@@ -13,7 +13,10 @@ public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore
     private const UnixFileMode DirectoryMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
-    public Result<Project> Open(string projectDirectory)
+    public bool Exists(string projectDirectory) =>
+        fileSystem.FileExists(Path.Combine(projectDirectory, DirectoryName, "config.json"));
+
+    public Result<Project> Init(string projectDirectory)
     {
         var directory = Path.Combine(projectDirectory, DirectoryName);
 
@@ -25,26 +28,37 @@ public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore
                 fileSystem.WriteAllText(Path.Combine(directory, ".gitignore"), "*\n");
             }
 
-            var config = LoadOrCreate(Path.Combine(directory, "config.json"),
-                ProjectConfigJsonContext.Default.ProjectConfig,
-                () => new ProjectConfig { ProjectId = ProjectId.New() });
+            var config = Load(Path.Combine(directory, "config.json"), ProjectConfigJsonContext.Default.ProjectConfig)
+                ?? Create(Path.Combine(directory, "config.json"),
+                    ProjectConfigJsonContext.Default.ProjectConfig,
+                    () => new ProjectConfig { ProjectId = ProjectId.New() });
 
             return Result<Project>.Ok(new Project(projectDirectory, config));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return Failure.Generic($"could not prepare {directory}: {exception.Message}");
+            return Failure.Generic($"could not initialize {directory}: {exception.Message}");
         }
     }
 
-    private T LoadOrCreate<T>(string path, JsonTypeInfo<T> typeInfo, Func<T> factory)
+    public Result<Project> Open(string projectDirectory)
     {
-        if (fileSystem.FileExists(path))
+        if (!Exists(projectDirectory))
         {
-            return JsonSerializer.Deserialize(fileSystem.ReadAllText(path), typeInfo)
-                ?? throw new JsonException($"empty file: {path}");
+            return Failure.NotInitialized(projectDirectory);
         }
 
+        return Init(projectDirectory);
+    }
+
+    private T? Load<T>(string path, JsonTypeInfo<T> typeInfo) =>
+        fileSystem.FileExists(path)
+            ? JsonSerializer.Deserialize(fileSystem.ReadAllText(path), typeInfo)
+                ?? throw new JsonException($"empty file: {path}")
+            : default;
+
+    private T Create<T>(string path, JsonTypeInfo<T> typeInfo, Func<T> factory)
+    {
         var value = factory();
         fileSystem.WriteAllText(path, JsonSerializer.Serialize(value, typeInfo));
         return value;

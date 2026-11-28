@@ -10,7 +10,21 @@ internal sealed class FakeProjectStore : IProjectStore
 {
     public Project Project { get; } = new("/project", new ProjectConfig { ProjectId = "abc" });
 
-    public Result<Project> Open(string projectDirectory) => Result<Project>.Ok(Project);
+    public bool Initialized { get; set; } = true;
+
+    public int InitCount { get; private set; }
+
+    public bool Exists(string projectDirectory) => Initialized;
+
+    public Result<Project> Init(string projectDirectory)
+    {
+        InitCount++;
+        Initialized = true;
+        return Result<Project>.Ok(Project);
+    }
+
+    public Result<Project> Open(string projectDirectory) =>
+        Initialized ? Result<Project>.Ok(Project) : Failure.NotInitialized(projectDirectory);
 }
 
 internal sealed class FakeConfigStore : IOpenCodeHereConfigStore
@@ -42,6 +56,7 @@ internal sealed class FakeRuntime : IContainerRuntime
 
 public sealed class OpenCodeRunnerTests
 {
+    private readonly FakeProjectStore _projects = new();
     private readonly FakeConfigStore _config = new();
     private readonly FakeRuntime _runtime = new();
     private readonly FakeEnvironment _environment = new();
@@ -51,12 +66,11 @@ public sealed class OpenCodeRunnerTests
     public OpenCodeRunnerTests()
     {
         _files.Directories.Add("/project");
-        _files.Directories.Add("/project/.och");
         _environment.Variables["TERM"] = "screen";
     }
 
     private OpenCodeRunner Runner() =>
-        new(new FakeProjectStore(), _config, _runtime, _environment, _files, _writer);
+        new(_projects, _config, _runtime, _environment, _files, _writer);
 
     [Fact]
     public async Task MissingDirectory_IsUsageFailure()
@@ -64,6 +78,40 @@ public sealed class OpenCodeRunnerTests
         var result = await Runner().RunAsync("/missing", dryRun: false, CancellationToken.None);
 
         Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+    }
+
+    [Fact]
+    public async Task UninitializedProject_IsRefusedWithoutRunning()
+    {
+        _projects.Initialized = false;
+
+        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
+
+        Assert.Equal(FailureKind.NotInitialized, result.Failure!.Value.Kind);
+        Assert.Contains("och init /project", result.Failure!.Value.Message);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public void Init_CreatesProject()
+    {
+        _projects.Initialized = false;
+
+        var result = Runner().Init("/project");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _projects.InitCount);
+        Assert.Contains("Initialized", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public void Init_OnInitializedProject_DoesNothing()
+    {
+        var result = Runner().Init("/project");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _projects.InitCount);
+        Assert.Contains("already", _writer.Err.ToString());
     }
 
     [Fact]
