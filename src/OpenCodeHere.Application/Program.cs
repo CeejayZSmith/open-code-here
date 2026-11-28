@@ -49,7 +49,7 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
             new RebuildCommand(runner).ExecuteAsync(
-                new RunArgs(parsed.Get("project-directory"), parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
+                new RebuildArgs(parsed.Get("project-directory"), parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
                 context)))
     .Add(CommandBuilder.Create("init", "Initialize a project directory")
         .WithOption("project-directory", "project directory (default: current)")
