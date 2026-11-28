@@ -23,6 +23,8 @@ public abstract record Command
 
     public sealed record Forget(string Directory) : Command;
 
+    public sealed record Doctor(string Directory) : Command;
+
     public sealed record Version : Command;
 
     public sealed record Help : Command;
