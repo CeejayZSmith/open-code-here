@@ -85,6 +85,11 @@ Everything else is inside Docker named volumes. Volume names are scoped to the p
 resumes with the same data, and two different projects can never share caches or sessions.
 For the `full`/`dotnet` templates the volumes live under `/home/opencode/`.
 
+`och doctor [DIR]` checks this without changing anything: it verifies Docker is reachable,
+that only the project (or a template's declared paths) is bind-mounted from the host, that
+nothing under the project leaks into the container root filesystem, and that every volume is
+scoped to this project so it survives a restart.
+
 ---
 
 ## Commands
@@ -101,6 +106,7 @@ och config                    edit ~/.config/och/opencode.json in $EDITOR
 och config templates [NAME]   list template folders, or open one
 och config FILE               open (or create) a specific file
 och forget [DIR]              delete .och/ in the project
+och doctor [DIR]             verify the project is contained in Docker (read-only)
 och install [--prefix DIR] [--modify-path]
 och uninstall [DIR] [--yes] [--volumes] [--purge]   DIR = this project's resources only
 och version | help

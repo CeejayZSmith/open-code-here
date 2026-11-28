@@ -30,6 +30,7 @@ public static class CommandLine
             "uninstall" => ParseUninstall(args.Skip(1).ToList()),
             "config" => ParseConfig(args.Skip(1).ToList()),
             "forget" => ParseForget(args.Skip(1).ToList()),
+            "doctor" => ParseDoctor(args.Skip(1).ToList()),
             _ => ParseRun(args is List<string> l ? l : args.ToList()),
         };
     }
@@ -201,6 +202,16 @@ public static class CommandLine
         }
 
         return new Command.Forget(args.Count == 1 ? args[0] : ".");
+    }
+
+    private static Command ParseDoctor(List<string> args)
+    {
+        if (args.Count > 1)
+        {
+            return new Command.Invalid("doctor takes at most one directory.");
+        }
+
+        return new Command.Doctor(args.Count == 1 ? args[0] : ".");
     }
 
     private static bool TryTake(List<string> args, int index, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)

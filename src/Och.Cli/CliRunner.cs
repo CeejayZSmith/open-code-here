@@ -68,6 +68,7 @@ public sealed class CliRunner
             Command.Uninstall uni => ExecuteUninstall(uni),
             Command.Config cfg => ExecuteConfig(cfg),
             Command.Forget fg => ExecuteForget(fg),
+            Command.Doctor doc => ExecuteDoctor(doc),
             _ => NotYetImplemented(command),
         };
     }
@@ -251,6 +252,50 @@ public sealed class CliRunner
 
         _out.WriteLine($"och: forgot state for {projectDir}");
         return ExitCodes.Ok;
+    }
+
+    private int ExecuteDoctor(Command.Doctor doc)
+    {
+        var projectDir = Path.GetFullPath(_fs.ExpandHome(doc.Directory));
+        if (!_fs.DirectoryExists(projectDir))
+        {
+            _err.WriteLine($"{Usage.ProgramName}: project directory not found: {projectDir}");
+            return ExitCodes.Usage;
+        }
+
+        var template = _config.LoadTemplate("full");
+        if (template.IsFailure)
+        {
+            _err.WriteLine($"{Usage.ProgramName}: {template.Error}");
+            return ExitCodes.Usage;
+        }
+
+        var options = new RunOptions
+        {
+            ProjectDir = projectDir,
+            TemplateName = "full",
+            Uid = Uid,
+            Gid = Gid,
+            DryRun = true,
+            Environment = TerminalEnvironment(),
+        };
+
+        var runtime = _runtime ?? new DryRunContainerRuntime();
+        var doctor = new Doctor(new RunProject(_fs, _config), runtime);
+        var report = doctor.ExecuteAsync(template.Value, options).GetAwaiter().GetResult();
+        if (report.IsFailure)
+        {
+            _err.WriteLine($"{Usage.ProgramName}: {report.Error}");
+            return ExitCodes.Generic;
+        }
+
+        foreach (var check in report.Value.Checks)
+        {
+            _out.WriteLine($"  {(check.Ok ? "ok  " : "FAIL")} {check.Name}: {check.Detail}");
+        }
+
+        _out.WriteLine($"och: {projectDir}");
+        return report.Value.Ok ? ExitCodes.Ok : ExitCodes.Generic;
     }
 
     private sealed class NoopEditor : IEditor

@@ -57,6 +57,16 @@ public sealed class RunProject
         _config = config;
     }
 
+    /// <summary>Host home directory (for classifying host mounts in diagnostics).</summary>
+    public string HomeDirectory => _fs.HomeDirectory;
+
+    /// <summary>True for och's own read-only config mounts (opencode config, keys, secrets).</summary>
+    public bool IsOchConfigMount(ContainerMount mount) =>
+        mount.Source is { } source &&
+        (source == _config.OpenCodeConfigPath
+         || source == _config.KeysDirectory
+         || source == _config.SecretsEnvPath);
+
     public Result<ContainerRunSpec> Assemble(
         Template template,
         ProjectState? state,
