@@ -128,9 +128,14 @@ user templates in `$XDG_CONFIG_HOME/och/templates/<name>` (data dir wins on a cl
 - A `Dockerfile` is built on demand (`docker build --file ... --tag och-template-<name>`)
   and its image replaces the stock one; without one the stock image is used.
 - `dotnet` ships a Dockerfile adding the .NET 10 SDK (`apk add` from the Alpine 3.23
-  community feed, since 3.24 has no .NET 10). `unity` is manifest-only for now.
-- No skills or `opencode.json` override are shipped: the model already knows dotnet, and
-  the user's own opencode config stays in effect.
+  community feed, since 3.24 has no .NET 10). No skills or `opencode.json` override: the
+  model already knows dotnet, and the user's own opencode config stays in effect.
+- `unity` builds Ubuntu 24.04 (the Unity CLI requires glibc). It installs the glibc
+  opencode build, the Unity CLI, `xvfb` and the Editor's shared libraries. The Editor is
+  not baked in; the agent installs the project's version into the volume. Unity's official
+  skills are fetched from `Unity-Technologies/skills` at image build time.
+- A template's env file lives at `<config>/och/templates/<name>/.env` and replaces the
+  global `secrets.env`, so Unity credentials stay per-template.
 - The chosen template is persisted in `.och/config.json`. Passing a different `--template`
   prompts to switch; `--allow-template-switch` skips the prompt and non-interactive stdin
   refuses.
