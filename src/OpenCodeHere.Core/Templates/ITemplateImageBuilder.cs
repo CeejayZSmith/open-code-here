@@ -9,5 +9,5 @@ public interface ITemplateImageBuilder
     /// Builds (or reuses) the template image and returns the image to run, or <c>null</c>
     /// when the template has no Dockerfile and the stock image applies.
     /// </summary>
-    Task<Result<string?>> EnsureImageAsync(Template templateToBuild, bool noCache, CancellationToken cancellationToken);
+    Task<Result<string?>> EnsureImageAsync(Template templateToBuild, CancellationToken cancellationToken);
 }

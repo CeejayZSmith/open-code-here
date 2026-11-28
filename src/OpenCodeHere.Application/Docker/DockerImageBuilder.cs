@@ -7,7 +7,7 @@ namespace OpenCodeHere.Application.Docker;
 /// <summary>Builds a template's Dockerfile into <c>och-template-&lt;name&gt;</c>.</summary>
 public sealed class DockerImageBuilder : ITemplateImageBuilder
 {
-    public Task<Result<string?>> EnsureImageAsync(Template templateToBuild, bool noCache, CancellationToken cancellationToken) =>
+    public Task<Result<string?>> EnsureImageAsync(Template templateToBuild, CancellationToken cancellationToken) =>
         Task.Run(() =>
         {
             if (templateToBuild.Dockerfile is null)
@@ -15,17 +15,14 @@ public sealed class DockerImageBuilder : ITemplateImageBuilder
                 return Result<string?>.Ok(null);
             }
 
-            var argv = new List<string> { "docker", "build", "--tag", templateToBuild.ImageTag, "--file", templateToBuild.Dockerfile };
-            if (noCache)
+            var argv = new List<string>
             {
-                argv.Add("--no-cache");
-            }
+                "docker", "build", "--tag", templateToBuild.ImageTag, "--file", templateToBuild.Dockerfile, templateToBuild.Directory,
+            };
 
-            argv.Add(templateToBuild.Directory);
-
-            var result = ProcessRunner.Run(argv);
+            var result = ProcessRunner.Run(argv, inheritTerminal: true);
             return result.ExitCode == 0
                 ? Result<string?>.Ok(templateToBuild.ImageTag)
-                : Result<string?>.Fail(Failure.Generic($"could not build image for template '{templateToBuild.Name}': {result.StdErr.Trim()}"));
+                : Result<string?>.Fail(Failure.Generic($"could not build image for template '{templateToBuild.Name}'"));
         }, cancellationToken);
 }
