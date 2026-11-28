@@ -16,10 +16,10 @@ nothing else on the host is.
 
 ## Quickstart
 
-Requires .NET 10 SDK to build and Docker to run. To install `och` on your `PATH`:
+Requires .NET 10 SDK to build and Docker to run:
 
 ```sh
-dotnet publish src/OpenCodeHere.Application -c Release -o publish
+./build.sh        # dotnet publish into ./publish
 ./install.sh      # copies to ~/.local/share/och/bin and links och into ~/.local/bin
 ```
 

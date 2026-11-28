@@ -100,6 +100,17 @@ public sealed class OpenCodeRunnerTests
         Assert.True(result.IsSuccess);
         Assert.Null(_runtime.Ran);
         Assert.Contains("'arg with space'", _writer.Out.ToString());
+        Assert.Contains("# no template", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public async Task DryRun_NamesTheTemplateInUse()
+    {
+        _templates.Add("dotnet");
+
+        await Run(template: "dotnet", dryRun: true);
+
+        Assert.Contains("# template: dotnet", _writer.Out.ToString());
     }
 
     [Fact]
