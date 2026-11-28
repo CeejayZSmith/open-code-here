@@ -1,0 +1,98 @@
+# och
+
+`och` (or `open-code-here`) runs [opencode](https://opencode.ai) inside a Docker container
+against a project directory, giving each project its own isolated container, volume, and
+session.
+
+```sh
+och                 # run opencode for the current directory
+och ~/code/project  # run opencode for a specific directory, from anywhere
+```
+
+Run it again and it **resumes the last session**. The project directory is mounted
+read-write; nothing else on the host is.
+
+## Quickstart
+
+Requires .NET 10 to build and Docker to run:
+
+```sh
+dotnet build -c Release
+dotnet run --project src/Och.Host -- ~/code/project
+```
+
+| Command          | Description                                        |
+|------------------|----------------------------------------------------|
+| `och [DIR]`      | run opencode (default command), resuming the last session |
+| `och --new`      | start a fresh session                              |
+| `och --dry-run`  | print the docker command that would run, then exit |
+| `och version`    | print version                                      |
+| `och help`       | print help                                         |
+
+Exit codes: `0` ok, `1` error, `2` usage error, `3` missing dependency (Docker).
+
+## What `.och/` is
+
+On first run, `och` creates `.och/` in the project root. It is local development
+environment state and is **never committed** — `och` writes a `.och/.gitignore` containing
+`*`.
+
+```text
+<project>/.och/
+  .gitignore     # "*"
+  config.json    # version + random projectId (generated once, machine-local)
+  state.json     # lastSession
+```
+
+Each machine gets its own `projectId`, so a checkout shared between machines gets its own
+container and volume per machine. Session ids never travel between machines.
+
+## Config and secrets
+
+Everything lives in `$XDG_CONFIG_HOME/och` (default `~/.config/och`), created on first run:
+
+```text
+~/.config/och/
+  opencode.json        # your opencode config; mounted read-only
+  keys/                # secret files; mounted read-only at /run/och/keys
+  secrets.env          # optional; passed via --env-file
+  secrets.example.env  # generated documentation
+```
+
+`opencode.json` is mounted read-only at `$HOME/.config/opencode/opencode.json`, so the
+container uses the same models and providers you use outside it.
+
+Reference secrets from `opencode.json` with opencode's `{file:}` substitution — they never
+appear in process arguments or `docker inspect`:
+
+```jsonc
+{
+  "provider": {
+    "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } }
+  }
+}
+```
+
+`secrets.env` is the documented, less-private fallback (`docker inspect` can see it) for
+providers that read environment variables.
+
+## Isolation and security
+
+- **Per-project isolation.** Each project gets its own container (`och-<guid>`) and its own
+  Docker volume (`och-<guid>-data`). Two projects run at the same time without sharing data.
+- **Never root.** Containers run as your host UID/GID, so files opencode writes into the
+  project are owned by you.
+- **Only the project is writable.** The project is mounted read-write; config and keys are
+  read-only; the Docker socket is not mounted.
+- **No host data leakage.** `HOME` points at the per-project volume, not your host home.
+
+## Development
+
+```sh
+dotnet build
+dotnet test
+```
+
+The solution is split into `Och.Core` (domain and use cases, no I/O), `Och.Cli` (command
+API, parsing, help, no Docker), and `Och.Host` (executable, composition root, Docker and
+filesystem adapters).
