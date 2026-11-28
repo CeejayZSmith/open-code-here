@@ -1,13 +1,10 @@
-﻿using System.Runtime.Versioning;
-using Och.Cli;
+﻿using Och.Cli;
 using Och.Core.Abstractions;
 using Och.Core.Config;
 using Och.Core.OpenCode;
 using Och.Core.Projects;
 using Och.Host.Docker;
 using Och.Host.Io;
-
-[assembly: SupportedOSPlatform("linux")]
 
 if (!OperatingSystem.IsLinux())
 {
