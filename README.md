@@ -306,6 +306,9 @@ safe: the second run reports "nothing to remove" and exits `0`.
   read-only `~/.config/och/` config). Nothing else in your home directory is mounted.
 - Mounting the Docker socket into a container grants host-daemon control — do so
   deliberately.
+- `.env`, `*.env`, `*.pem`, `*.key` and similar files inside the project are readable by the
+  agent. `och` warns about them on every run, `och doctor` lists them, and the `unity`
+  template's managed `.gitignore` excludes them — move real secrets out of the project.
 
 ---
 

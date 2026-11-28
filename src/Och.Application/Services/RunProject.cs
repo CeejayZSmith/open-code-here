@@ -287,12 +287,7 @@ public sealed class RunProject
     private static void AddExternalMounts(List<ContainerMount> mounts, ProjectState? state, RunOptions options)
     {
         var externals = options.ExtraDirectories.Count > 0
-            ? options.ExtraDirectories.Select(dir => new ExternalMount
-            {
-                Source = dir,
-                Target = $"/workspace/external/{Path.GetFileName(dir.TrimEnd('/'))}",
-                Readonly = true,
-            }).ToList()
+            ? Externals.Resolve(options.ExtraDirectories)
             : (state?.Externals ?? []).ToList();
 
         foreach (var ext in externals)

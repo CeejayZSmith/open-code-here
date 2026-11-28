@@ -281,7 +281,7 @@ public sealed class CliRunner
         };
 
         var runtime = _runtime ?? new DryRunContainerRuntime();
-        var doctor = new Doctor(new RunProject(_fs, _config), runtime);
+        var doctor = new Doctor(new RunProject(_fs, _config), runtime, _fs);
         var report = doctor.ExecuteAsync(template.Value, options).GetAwaiter().GetResult();
         if (report.IsFailure)
         {
@@ -326,14 +326,7 @@ public sealed class CliRunner
     {
         var now = _clock.UtcNow;
         var externals = run.ExtraDirectories.Count > 0
-            ? run.ExtraDirectories
-                .Select(d => new ExternalMount
-                {
-                    Source = Path.GetFullPath(_fs.ExpandHome(d)),
-                    Target = $"/workspace/external/{Path.GetFileName(Path.GetFullPath(_fs.ExpandHome(d)).TrimEnd('/'))}",
-                    Readonly = true,
-                })
-                .ToList()
+            ? Externals.Resolve(run.ExtraDirectories.Select(d => Path.GetFullPath(_fs.ExpandHome(d))).ToList())
             : (existing?.Externals ?? []).ToList();
 
         var state = new ProjectState

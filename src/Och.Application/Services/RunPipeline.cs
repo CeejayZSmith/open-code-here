@@ -133,6 +133,7 @@ public sealed class RunPipeline
         {
             var ignore = layout.Private
                 .Select(v => "/" + v.Path.Trim().TrimStart('/'))
+                .Concat(SecretFiles.IgnoreGlobs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
             var added = GitIgnore.EnsureEntries(_fs, options.ProjectDir, ignore);
@@ -140,6 +141,15 @@ public sealed class RunPipeline
             {
                 onProgress?.Invoke($"added {added} entr{(added == 1 ? "y" : "ies")} to .gitignore");
             }
+        }
+
+        // 4. assembled the base run spec below.
+
+        // 4a. report secret-looking files in trees the agent can read (never blocks the run).
+        var secretWarnings = SecretWarnings(baseSpec, template);
+        foreach (var warning in secretWarnings)
+        {
+            onProgress?.Invoke($"warning: {warning}");
         }
 
         // 5. setup hooks
@@ -238,6 +248,33 @@ public sealed class RunPipeline
     /// <summary>Volume name without the project prefix, for legacy-volume adoption.</summary>
     private static string LegacyVolumeSuffix(string projectDir, string scopedName) =>
         scopedName[$"och-{ProjectIdentity.Hash(projectDir)}-".Length..];
+
+    /// <summary>
+    /// Secret-looking files (`.env`, `*.pem`, `*.key`, ...) in the trees the agent can read.
+    /// Reported as warnings: the run still happens (use `.dockerignore`-style excludes or
+    /// move the secret out of the project to silence them).
+    /// </summary>
+    private List<string> SecretWarnings(ContainerRunSpec spec, Template template)
+    {
+        var warnings = new List<string>();
+        foreach (var mount in spec.Mounts)
+        {
+            if (mount.Source is not { } source || _runProject.IsOchConfigMount(mount) || !_fs.DirectoryExists(source))
+            {
+                continue;
+            }
+
+            // A layout template only shares declared paths; scan the whole shared tree.
+            var hits = SecretFiles.Find(
+                _fs.EnumerateFiles(source).Select(f => Path.GetFileName(f)));
+            if (hits.Count > 0)
+            {
+                warnings.Add($"{source} contains {string.Join(", ", hits)} - the agent can read these");
+            }
+        }
+
+        return warnings;
+    }
 
     private async Task<StepOutcome> RunSetupStepsAsync(
         Template template,

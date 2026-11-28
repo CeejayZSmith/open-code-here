@@ -22,7 +22,7 @@ public sealed class DoctorTests
     {
         var fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
-        var sut = new Doctor(new RunProject(fs, new StubConfigStore(fs)), new FakeContainerRuntime());
+        var sut = new Doctor(new RunProject(fs, new StubConfigStore(fs)), new FakeContainerRuntime(), fs);
         return (sut, fs);
     }
 
@@ -33,6 +33,19 @@ public sealed class DoctorTests
         Mounts = [new TemplateMount { Source = "${PROJECT}", Target = "/workspace/main" }],
         Volumes = [new TemplateVolume { Name = "opencode-data", Target = "/home/opencode/.local/share/opencode" }],
     };
+
+    [Fact]
+    public async Task Doctor_ReportsSecretsInSharedPaths()
+    {
+        var (doctor, fs) = Create();
+        fs.AddFile("/proj/.env", "TOKEN=1");
+
+        var report = (await doctor.ExecuteAsync(FullTemplate(), Options())).Value;
+
+        var secrets = Assert.Single(report.Checks, c => c.Name == "secrets");
+        Assert.True(secrets.Ok);
+        Assert.Contains(".env", secrets.Detail);
+    }
 
     [Fact]
     public async Task HealthyProject_PassesAllChecks()
@@ -90,7 +103,7 @@ public sealed class DoctorTests
         var fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
         var offline = new OfflineRuntime();
-        var doctor = new Doctor(new RunProject(fs, new StubConfigStore(fs)), offline);
+        var doctor = new Doctor(new RunProject(fs, new StubConfigStore(fs)), offline, fs);
 
         var report = (await doctor.ExecuteAsync(FullTemplate(), Options())).Value;
 
