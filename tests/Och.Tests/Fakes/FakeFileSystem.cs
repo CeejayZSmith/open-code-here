@@ -9,16 +9,18 @@ public sealed class FakeFileSystem : IFileSystem
     private readonly HashSet<string> _dirs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _contents = new(StringComparer.Ordinal);
 
-    public FakeFileSystem(string home = "/home/test", string config = "/home/test/.config/och")
+    public FakeFileSystem(string home = "/home/test", string config = "/home/test/.config/och", string? data = null)
     {
         HomeDirectory = home;
         ConfigDirectory = config;
+        DataDirectory = data ?? Path.Combine(home, ".local", "share");
         _dirs.Add(home);
         _dirs.Add(config);
     }
 
     public string HomeDirectory { get; }
     public string ConfigDirectory { get; }
+    public string DataDirectory { get; }
 
     public string ExpandHome(string path) =>
         path == "~" ? HomeDirectory
