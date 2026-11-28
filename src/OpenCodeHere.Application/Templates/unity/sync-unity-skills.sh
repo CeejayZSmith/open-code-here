@@ -1,34 +1,29 @@
 #!/usr/bin/env bash
 # Copies Unity's official agent skills from their GitHub repo into a target dir.
 # Run at image build time so `och rebuild` refreshes the skills.
+#
+# Uses the repo tarball rather than the GitHub API, which rate-limits
+# unauthenticated requests (HTTP 403).
 set -euo pipefail
 
 target="${1:-/opt/och/skills}"
-repo="Unity-Technologies/skills"
-branch="main"
-raw="https://raw.githubusercontent.com/${repo}/${branch}"
+ref="${UNITY_SKILLS_REF:-main}"
+tarball="https://codeload.github.com/Unity-Technologies/skills/tar.gz/refs/heads/${ref}"
 
 mkdir -p "$target"
 
-# The skill list comes from the GitHub API; fall back to a baked list offline.
-skills="$(curl -fsSL "https://api.github.com/repos/${repo}/contents/skills?ref=${branch}" \
-  | jq -r '.[] | select(.type == "dir") | .name')" || skills=""
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 
-if [ -z "$skills" ]; then
-  echo "sync-unity-skills: could not list skills" >&2
+curl -fsSL --retry 3 --retry-delay 2 "$tarball" | tar -xz -C "$work" --wildcards '*/skills/*'
+
+# Strip the top-level "skills-<ref>/" directory so the target holds one
+# directory per skill, each with its SKILL.md.
+inner="$(find "$work" -mindepth 2 -maxdepth 2 -type d -name skills -print -quit)"
+if [ -z "$inner" ]; then
+  echo "sync-unity-skills: no skills directory in tarball" >&2
   exit 1
 fi
 
-count=0
-for skill in $skills; do
-  # Every skill is a directory containing SKILL.md plus optional support files.
-  files="$(curl -fsSL "https://api.github.com/repos/${repo}/contents/skills/${skill}?ref=${branch}" \
-    | jq -r '.[] | select(.type == "file") | .name')"
-  mkdir -p "${target}/${skill}"
-  for file in $files; do
-    curl -fsSL "${raw}/skills/${skill}/${file}" -o "${target}/${skill}/${file}"
-  done
-  count=$((count + 1))
-done
-
-echo "sync-unity-skills: installed ${count} skills into ${target}"
+cp -R "$inner"/. "$target"/
+echo "sync-unity-skills: installed $(find "$target" -name SKILL.md | wc -l | tr -d ' ') skills into $target"

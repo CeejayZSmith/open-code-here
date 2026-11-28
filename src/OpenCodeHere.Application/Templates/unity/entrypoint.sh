@@ -16,15 +16,16 @@ fi
 
 # Unity Personal cannot be activated headless via serial; the serial path is for
 # paid seats. Either way, activation is best-effort: a failure must not block
-# opencode, it just means Unity commands will complain about licensing.
+# opencode, it just means Unity commands will complain about licensing. The
+# timeout keeps a hung network call from delaying the run forever.
 if [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
-  if ! unity license status >/dev/null 2>&1; then
+  if ! timeout 20 unity license status >/dev/null 2>&1; then
     if [ -n "${UNITY_SERIAL:-}" ]; then
-      xvfb-run -a unity license activate \
+      timeout 90 xvfb-run -a unity license activate \
         --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" --serial "$UNITY_SERIAL" \
         || echo "och: Unity license activation failed; continuing unlicensed" >&2
     else
-      xvfb-run -a unity license activate --personal --accept-eula \
+      timeout 90 xvfb-run -a unity license activate --personal --accept-eula \
         || echo "och: Unity Personal activation failed; continuing unlicensed" >&2
     fi
   fi
