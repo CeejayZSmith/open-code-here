@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>och</AssemblyName>
+    <RootNamespace>Och.Host</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Och.Cli\Och.Cli.csproj" />
+    <ProjectReference Include="..\Och.Core\Och.Core.csproj" />
+  </ItemGroup>
+
+</Project>
