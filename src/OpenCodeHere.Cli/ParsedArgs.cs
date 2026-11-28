@@ -1,12 +1,10 @@
 namespace OpenCodeHere.Cli;
 
-/// <summary>Parsed arguments: the positional value (as its declared name) plus flags.</summary>
+/// <summary>The flags and options parsed for a command.</summary>
 public sealed class ParsedArgs
 {
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
     private readonly HashSet<string> _flags = new(StringComparer.Ordinal);
-
-    public string? Positional { get; set; }
 
     public bool IsSet(string name) => _flags.Contains(name);
 

@@ -5,9 +5,9 @@ against a project directory, giving each project its own isolated container, vol
 session.
 
 ```sh
-och init ~/code/project   # initialize the project once
-och                       # run opencode for the current directory
-och ~/code/project        # run opencode for a specific directory, from anywhere
+och init --project-directory ~/code/project   # initialize the project once
+och                                            # run opencode for the current directory
+och --project-directory ~/code/project         # run opencode for a specific directory
 ```
 
 Each run opens a fresh session in the same container and volume; use opencode's own
@@ -21,19 +21,21 @@ convenience:
 
 ```sh
 dotnet build -c Release
-dotnet run --project src/OpenCodeHere.Host -- init ~/code/project
-dotnet run --project src/OpenCodeHere.Host -- ~/code/project
+dotnet run --project src/OpenCodeHere.Host -- init --project-directory ~/code/project
+dotnet run --project src/OpenCodeHere.Host -- --project-directory ~/code/project
 ```
 
 `och` refuses to run in a directory that hasn't been initialized with `och init` (like
-git, it fails with a `fatal:` error and suggests the command).
+git, it fails with a `fatal:` error and suggests the command). Project directories are
+always passed explicitly with `--project-directory`; a bare path is rejected.
 
 | Command          | Description                                        |
 |------------------|----------------------------------------------------|
-| `och init [DIR]` | initialize a project directory (default: current)  |
-| `och [DIR]`      | run opencode (default command)                     |
+| `och init`       | initialize the project directory                   |
+| `och`            | run opencode (default command)                     |
+| `och --project-directory DIR` | run a specific project directory        |
 | `och --template T` | run with a built-in template (see below)         |
-| `och rebuild [DIR]` | rebuild the image and container, then run        |
+| `och rebuild`    | rebuild the image and container, then run          |
 | `och --dry-run`  | print the docker command that would run, then exit |
 | `och version`    | print version                                      |
 | `och help`       | print help                                         |

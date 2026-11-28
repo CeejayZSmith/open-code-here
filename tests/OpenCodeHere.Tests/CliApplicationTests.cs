@@ -10,12 +10,12 @@ public sealed class CliApplicationTests
         CliApplication.Create("och", "test")
             .Add(CommandBuilder.Create("run", "Run")
                 .AsDefault()
-                .WithArgument("directory")
+                .WithOption("project-directory", "project directory")
                 .WithOption("template", "template")
                 .WithFlag("dry-run", "dry run")
                 .WithHandler((parsed, _) =>
                 {
-                    runs.Add(new Parsed(parsed.Positional, parsed.Get("template"), parsed.IsSet("dry-run")));
+                    runs.Add(new Parsed(parsed.Get("project-directory"), parsed.Get("template"), parsed.IsSet("dry-run")));
                     return ValueTask.FromResult(CliApplication.Success);
                 }));
 
@@ -37,19 +37,29 @@ public sealed class CliApplicationTests
     }
 
     [Fact]
-    public async Task DirectoryOnly_RoutesToDefault()
+    public async Task ProjectDirectoryOption_IsRead()
     {
-        var (_, _, runs) = await Run("/code/project");
+        var (_, _, runs) = await Run("--project-directory", "/code/project");
 
         Assert.Equal("/code/project", Assert.Single(runs).ProjectDirectory);
     }
 
     [Fact]
-    public async Task Flags_BeforeDirectory_AreParsed()
+    public async Task Options_BeforeEachOther_AreParsed()
     {
-        var (_, _, runs) = await Run("--dry-run", "/code/project");
+        var (_, _, runs) = await Run("--template", "unity", "--dry-run", "--project-directory", "/code/project");
 
-        Assert.Equal(new Parsed("/code/project", null, true), Assert.Single(runs));
+        Assert.Equal(new Parsed("/code/project", "unity", true), Assert.Single(runs));
+    }
+
+    [Fact]
+    public async Task OptionWithoutValue_IsUsageError()
+    {
+        var (code, writer, runs) = await Run("--project-directory");
+
+        Assert.Equal(CliApplication.UsageError, code);
+        Assert.Empty(runs);
+        Assert.Contains("requires a value", writer.Err.ToString());
     }
 
     [Fact]
@@ -63,28 +73,22 @@ public sealed class CliApplicationTests
     }
 
     [Fact]
-    public async Task UnknownWord_IsTreatedAsDirectoryForDefaultCommand()
+    public async Task BareWord_IsNotADirectory()
     {
-        var (code, _, runs) = await Run("frobnicate");
+        var (code, writer, runs) = await Run("/code/project");
 
-        Assert.Equal(0, code);
-        Assert.Equal("frobnicate", Assert.Single(runs).ProjectDirectory);
+        Assert.Equal(CliApplication.UsageError, code);
+        Assert.Empty(runs);
+        Assert.Contains("--project-directory", writer.Err.ToString());
     }
 
     [Fact]
-    public async Task DoubleDash_TreatsNextTokenAsDirectory()
-    {
-        var (_, _, runs) = await Run("--", "--not-a-flag");
-
-        Assert.Equal("--not-a-flag", Assert.Single(runs).ProjectDirectory);
-    }
-
-    [Fact]
-    public async Task Help_ListsDefaultCommandFlags()
+    public async Task Help_ListsDefaultCommandOptions()
     {
         var (code, writer, _) = await Run("help");
 
         Assert.Equal(0, code);
+        Assert.Contains("--project-directory VALUE", writer.Out.ToString());
         Assert.Contains("--dry-run", writer.Out.ToString());
         Assert.Contains("run", writer.Out.ToString());
     }

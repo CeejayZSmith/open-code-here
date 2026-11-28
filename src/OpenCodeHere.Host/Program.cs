@@ -34,28 +34,28 @@ var runner = new OpenCodeRunner(
 var cli = CliApplication.Create("och", "open-code-here: opencode in a per-project container")
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
-        .WithArgument("project directory (default: current)")
+        .WithOption("project-directory", "project directory (default: current)")
         .WithOption("template", "use a built-in template")
         .WithFlag("allow-template-switch", "switch templates without prompting")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
             new RunCommand(runner).ExecuteAsync(
-                new RunArgs(parsed.Positional, parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
+                new RunArgs(parsed.Get("project-directory"), parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
                 context)))
     .Add(CommandBuilder.Create("rebuild", "Rebuild the template image and container, then run")
-        .WithArgument("project directory (default: current)")
+        .WithOption("project-directory", "project directory (default: current)")
         .WithOption("template", "use a built-in template")
         .WithFlag("allow-template-switch", "switch templates without prompting")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
             new RebuildCommand(runner).ExecuteAsync(
-                new RunArgs(parsed.Positional, parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
+                new RunArgs(parsed.Get("project-directory"), parsed.Get("template"), parsed.IsSet("allow-template-switch"), parsed.IsSet("dry-run")),
                 context)))
     .Add(CommandBuilder.Create("init", "Initialize a project directory")
-        .WithArgument("project directory (default: current)")
+        .WithOption("project-directory", "project directory (default: current)")
         .WithOption("template", "initialize with a built-in template")
         .WithHandler((parsed, context) =>
-            new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Positional, parsed.Get("template")), context)))
+            new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Get("project-directory"), parsed.Get("template")), context)))
     .Add(VersionCommand.Create());
 
 using var cancellation = new CancellationTokenSource();

@@ -7,8 +7,8 @@ session.
 Only one thing to remember:
 
 ```sh
-och                 # run opencode for the current directory
-och ~/code/project  # run opencode for a specific directory, from anywhere
+och                                            # run opencode for the current directory
+och --project-directory ~/code/project         # run opencode for a specific directory
 ```
 
 Run it again and it opens a fresh session in the same container and volume. The project
@@ -205,15 +205,19 @@ An explicit `och config` command to open these in `$EDITOR` is a later addition.
 ## Commands
 
 ```
-och init [DIR]           initialize a project directory (creates .och/)
+och init                 initialize the project directory (creates .och/)
 och init --template T    initialize with a template
-och [DIR]                run opencode (current directory if omitted)
+och                      run opencode (current directory if omitted)
+och --project-directory DIR   run a specific project directory
 och --template T         run with a template (prompts to switch if it differs)
-och rebuild [DIR]        rebuild the image and container, then run
+och rebuild              rebuild the image and container, then run
 och --dry-run            print the docker command that would run, and exit
 och version              print version
 och help                 print help
 ```
+
+The project directory is always an explicit `--project-directory` option; a bare path is
+rejected so a typo cannot silently start a container in the wrong place.
 
 `och` refuses to run in a directory that has not been initialized with `och init`; it
 fails like git does (a `fatal:` line plus a hint suggesting `och init <dir>`). `och init`
@@ -257,19 +261,19 @@ public sealed record RunArgs(string? ProjectDirectory, bool DryRun);
 var cli = CliApplication.Create("och", "open-code-here")
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
-        .WithArgument("project directory (default: current)")
+        .WithOption("project-directory", "project directory (default: current)")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, ctx) => new RunCommand(runner).ExecuteAsync(
-            new RunArgs(parsed.Positional, parsed.IsSet("dry-run")), ctx)))
+            new RunArgs(parsed.Get("project-directory"), parsed.IsSet("dry-run")), ctx)))
     .Add(VersionCommand.Create());
 
 return await cli.RunAsync(args, context);
 ```
 
 - A function handler is `.WithHandler((parsed, ctx) => ...)`; commands set their own args from
-  `ParsedArgs` (`Positional`, `IsSet(flag)`), so there is no reflection or binding magic.
+  `ParsedArgs` (`Get(name)`, `IsSet(flag)`), so there is no reflection or binding magic.
 - `ICliCommand<TArgs>` exists for commands that deserve a class (any real use case).
-- `AsDefault()` makes `och` and `och DIR` route to it.
+- `AsDefault()` makes bare `och` route to it.
 - `ICliWriter` abstracts stdout/stderr so commands are pure and testable.
 - Unknown options produce a usage error (exit 2).
 
