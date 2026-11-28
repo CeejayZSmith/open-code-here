@@ -1,0 +1,34 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Och.Core.Results;
+
+public readonly record struct Failure(FailureKind Kind, string Message)
+{
+    public static Failure Usage(string message) => new(FailureKind.Usage, message);
+
+    public static Failure MissingDependency(string message) => new(FailureKind.MissingDependency, message);
+
+    public static Failure Generic(string message) => new(FailureKind.Generic, message);
+}
+
+[SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Factory methods on Result<T> are idiomatic.")]
+public sealed class Result<T>
+{
+    private Result(T? value, Failure? failure)
+    {
+        Value = value;
+        Failure = failure;
+    }
+
+    public T? Value { get; }
+
+    public Failure? Failure { get; }
+
+    public bool IsSuccess => Failure is null;
+
+    public static Result<T> Ok(T value) => new(value, null);
+
+    public static Result<T> Fail(Failure failure) => new(default, failure);
+
+    public static implicit operator Result<T>(Failure failure) => Fail(failure);
+}
