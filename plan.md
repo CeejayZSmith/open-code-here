@@ -120,9 +120,10 @@ user templates in `$XDG_CONFIG_HOME/och/templates/<name>` (data dir wins on a cl
   keys/                # optional: replaces the user-level keys mount
 ```
 
-- Built-ins are embedded in the executable and installed into the data dir on first run
-  (never overwriting existing files, so edits survive upgrades). v1 ships `dotnet` and
-  `unity`; user-authored templates are read by the same lookup.
+- Built-ins are embedded in the executable and installed into the data dir. They belong to
+  the binary, not the user: `install.sh` clears and re-extracts them on every install, so
+  upgrades always ship the current set. User templates live under the config dir and are
+  left alone. v1 ships `dotnet` and `unity`.
 - `opencode.json` and `keys/` **replace** the user-level ones rather than merging.
 - A `Dockerfile` is built on demand (`docker build --file ... --tag och-template-<name>`)
   and its image replaces the stock one; without one the stock image is used.
