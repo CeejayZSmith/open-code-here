@@ -82,9 +82,13 @@ public sealed class OpenCodeRunner(
             return run.Failure!.Value;
         }
 
-        var openCodeRun = run.Value!;
+        var openCodeRun = run.Value!.Run;
         if (dryRun)
         {
+            var selectedTemplate = run.Value!.Template;
+            output.WriteLine(selectedTemplate is null
+                ? "# no template"
+                : $"# template: {selectedTemplate}");
             output.WriteLine(string.Join(' ', runtime.Describe(openCodeRun).Select(Quote)));
             return 0;
         }
@@ -119,7 +123,7 @@ public sealed class OpenCodeRunner(
             return run.Failure!.Value;
         }
 
-        var openCodeRun = run.Value!;
+        var openCodeRun = run.Value!.Run;
 
         var removed = await runtime.RemoveContainerAsync(openCodeRun, cancellationToken);
         if (!removed.IsSuccess)
@@ -144,7 +148,7 @@ public sealed class OpenCodeRunner(
     }
 
     /// <summary>Loads the project, resolves its template, builds its image, and builds the run.</summary>
-    private async Task<Result<OpenCodeRun>> PrepareAsync(
+    private async Task<Result<(OpenCodeRun Run, string? Template)>> PrepareAsync(
         string? directory,
         string? template,
         bool allowSwitch,
@@ -184,7 +188,7 @@ public sealed class OpenCodeRunner(
             return image.Failure!.Value;
         }
 
-        return new OpenCodeRun
+        return (new OpenCodeRun
         {
             Image = image.Value ?? OpenCodeRun.DefaultImage,
             ProjectDirectory = projectDirectory,
@@ -197,7 +201,7 @@ public sealed class OpenCodeRunner(
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
             },
-        };
+        }, selected.Value);
     }
 
     /// <summary>A template's opencode.json and keys replace the user-level ones.</summary>
