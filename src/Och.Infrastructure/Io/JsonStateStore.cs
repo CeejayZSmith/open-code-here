@@ -6,7 +6,11 @@ using Och.Application.Templates;
 
 namespace Och.Infrastructure.Io;
 
-/// <summary>Reads/writes <c>&lt;project&gt;/.och/state.json</c> with a sibling <c>.gitignore</c>.</summary>
+/// <summary>
+/// Per-project state (template, externals, resume pointer). Stored outside the project by
+/// default, under the XDG data dir, so a run leaves no files on the host besides the project
+/// itself. A legacy <c>&lt;project&gt;/.och/state.json</c> is still read and migrated on save.
+/// </summary>
 public sealed class JsonStateStore : IStateStore
 {
     private const string StateFile = "state.json";
@@ -16,14 +20,25 @@ public sealed class JsonStateStore : IStateStore
 
     public JsonStateStore(IFileSystem fs) => _fs = fs;
 
-    public string StateDirectory(string projectDir) => Path.Combine(projectDir, ".och");
+    public string StateDirectory(string projectDir)
+    {
+        var hash = ProjectIdentity.Hash(projectDir);
+        return Path.Combine(_fs.DataDirectory, "och", "projects", hash);
+    }
+
+    public string LegacyStateDirectory(string projectDir) => Path.Combine(projectDir, ".och");
 
     public Result<ProjectState?> Load(string projectDir)
     {
+        // Prefer the XDG location, fall back to a pre-upgrade .och/ in the project.
         var file = Path.Combine(StateDirectory(projectDir), StateFile);
         if (!_fs.FileExists(file))
         {
-            return Result<ProjectState?>.Ok(null);
+            file = Path.Combine(LegacyStateDirectory(projectDir), StateFile);
+            if (!_fs.FileExists(file))
+            {
+                return Result<ProjectState?>.Ok(null);
+            }
         }
 
         try
@@ -44,12 +59,38 @@ public sealed class JsonStateStore : IStateStore
         _fs.WriteAllTextAtomic(Path.Combine(dir, GitIgnore), "*\n");
         var json = JsonSerializer.Serialize(state, OchJsonContext.Default.ProjectState);
         _fs.WriteAllTextAtomic(Path.Combine(dir, StateFile), json);
+
+        // Migrate: if this project was tracked in .och/, don't leave the old copy behind.
+        var legacy = LegacyStateDirectory(projectDir);
+        if ((_fs.FileExists(Path.Combine(legacy, StateFile)) || _fs.FileExists(Path.Combine(legacy, GitIgnore)))
+            && legacy != dir)
+        {
+            _fs.Delete(Path.Combine(legacy, StateFile));
+            _fs.Delete(Path.Combine(legacy, GitIgnore));
+            if (!_fs.EnumerateDirectories(legacy).Any() && !_fs.EnumerateFiles(legacy).Any())
+            {
+                _fs.Delete(legacy);
+            }
+        }
+
         return Result<Unit>.Ok(default);
     }
 
     public Result<Unit> Delete(string projectDir)
     {
-        _fs.Delete(StateDirectory(projectDir));
+        // forget only touches state, never the project's own files: remove the known state
+        // files and the state dir when it is (or became) empty.
+        var legacyDir = LegacyStateDirectory(projectDir);
+        foreach (var dir in new[] { StateDirectory(projectDir), legacyDir })
+        {
+            _fs.Delete(Path.Combine(dir, StateFile));
+            _fs.Delete(Path.Combine(dir, GitIgnore));
+            if (_fs.DirectoryExists(dir) && !_fs.EnumerateFiles(dir).Any() && !_fs.EnumerateDirectories(dir).Any())
+            {
+                _fs.Delete(dir);
+            }
+        }
+
         return Result<Unit>.Ok(default);
     }
 }

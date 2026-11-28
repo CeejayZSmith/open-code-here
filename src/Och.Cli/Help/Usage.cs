@@ -23,7 +23,7 @@ public static class Usage
           -t, --template <NAME>  template to use (default: full)
               --new              start a fresh opencode session (ignore lastSession)
               --session <ID>     resume a specific opencode session
-              --fresh            ignore and rewrite .och state (clears resume pointer)
+              --fresh            ignore and rewrite stored state (clears resume pointer)
               --no-pull          do not pull the image if missing
               --dry-run          print the resolved docker commands and exit
 
@@ -32,7 +32,7 @@ public static class Usage
           config templates     print the template folder path(s)
           config templates NAME  open a template folder
           config FILE          open a specific file
-          forget [DIR]         delete .och/ in the project
+          forget [DIR]         delete stored state for the project
           doctor [DIR]         check the project is contained in Docker (changes nothing)
           install [--prefix DIR] [--modify-path]  seed config/templates; optionally add to PATH
           uninstall            remove the binary (see --volumes, --purge)

@@ -58,6 +58,9 @@ public interface IFileSystem
     string HomeDirectory { get; }
     string ConfigDirectory { get; }
 
+    /// <summary>XDG data dir (<c>$XDG_DATA_HOME</c>, default <c>~/.local/share</c>).</summary>
+    string DataDirectory { get; }
+
     string ExpandHome(string path);
     bool DirectoryExists(string path);
     bool FileExists(string path);

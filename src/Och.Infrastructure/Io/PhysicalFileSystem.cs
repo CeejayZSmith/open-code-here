@@ -22,11 +22,18 @@ public sealed class PhysicalFileSystem : IFileSystem
         ConfigDirectory = string.IsNullOrEmpty(xdg)
             ? Path.Combine(HomeDirectory, ".config", "och")
             : Path.Combine(xdg, "och");
+
+        var data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        DataDirectory = string.IsNullOrEmpty(data)
+            ? Path.Combine(HomeDirectory, ".local", "share")
+            : data;
     }
 
     public string HomeDirectory { get; }
 
     public string ConfigDirectory { get; }
+
+    public string DataDirectory { get; }
 
     public string ExpandHome(string path)
     {

@@ -85,6 +85,11 @@ Everything else is inside Docker named volumes. Volume names are scoped to the p
 resumes with the same data, and two different projects can never share caches or sessions.
 For the `full`/`dotnet` templates the volumes live under `/home/opencode/`.
 
+No temporary files are written into the project, and per-project state (template,
+externals, resume pointer) lives in `$XDG_DATA_HOME/och/projects/<hash>/` — not in the
+project. So the only host files a project run produces are inside the project directory
+itself.
+
 `och doctor [DIR]` checks this without changing anything: it verifies Docker is reachable,
 that only the project (or a template's declared paths) is bind-mounted from the host, that
 nothing under the project leaks into the container root filesystem, and that every volume is
@@ -99,13 +104,13 @@ och [DIR]                     run opencode (current directory if DIR is omitted)
 och --template NAME DIR       use a template (default: full)
 och --new                     start a fresh session (ignore the stored session id)
 och --session ID              resume a specific opencode session
-och --fresh                   ignore and rewrite .och state (clears the resume pointer)
+och --fresh                   ignore and rewrite stored state (clears the resume pointer)
 och --no-pull                 do not pull the image if it is missing
 och --dry-run                 print the resolved docker command and exit
 och config                    edit ~/.config/och/opencode.json in $EDITOR
 och config templates [NAME]   list template folders, or open one
 och config FILE               open (or create) a specific file
-och forget [DIR]              delete .och/ in the project
+och forget [DIR]              delete stored state for the project
 och doctor [DIR]             verify the project is contained in Docker (read-only)
 och install [--prefix DIR] [--modify-path]
 och uninstall [DIR] [--yes] [--volumes] [--purge]   DIR = this project's resources only
@@ -123,29 +128,30 @@ och version | help
 
 In a directory with prior state, `och` resumes the last opencode session by default.
 After each run it records the most recent session id
-(`opencode session list --max-count 1 --format json`) in `.och/state.json`, so the next
+(`opencode session list --max-count 1 --format json`) in och's state file, so the next
 run picks it up. If that id is no longer available (for example the opencode data volume
 was cleared), `och` simply starts a new session.
 
 - `och --new` — start fresh regardless of the stored id.
 - `och --session ID` — resume a specific session.
-- `och forget` — delete `.och/`, including the resume pointer.
+- `och forget` — delete stored state, including the resume pointer.
 
 ---
 
 ## Per-project state
 
-On first run in a project, `och` creates:
+State is kept **outside** the project (no `<project>/.och/` anymore), under the XDG data dir:
 
 ```
-<project>/.och/
+$XDG_DATA_HOME/och/projects/<project-hash>/
   state.json     # template, externals, container name, lastSession, timestamps
-  .gitignore     # contains "*", so state is never committed
+  .gitignore     # contains "*"
 ```
 
-If `.och/state.json` exists, `och` reuses its template and read-only externals. Passing
-`-d` or `--template` overrides them and rewrites the state. `och --fresh` ignores and
-rewrites state from scratch.
+`och` reuses the stored template and read-only externals; passing `-d` or `--template`
+overrides them and rewrites the state. `och --fresh` ignores and rewrites state from
+scratch, and `och forget [DIR]` deletes it. Projects that still have a legacy `.och/` are
+read as before and migrated automatically on the next write (the old files are removed).
 
 ---
 
