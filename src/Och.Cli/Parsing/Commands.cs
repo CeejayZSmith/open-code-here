@@ -17,7 +17,7 @@ public abstract record Command
 
     public sealed record Install(string? Prefix, bool ModifyPath) : Command;
 
-    public sealed record Uninstall(bool Yes, bool Volumes, bool Purge) : Command;
+    public sealed record Uninstall(bool Yes, bool Volumes, bool Purge, string? Directory = null) : Command;
 
     public sealed record Config(ConfigTarget Target, string? Argument) : Command;
 

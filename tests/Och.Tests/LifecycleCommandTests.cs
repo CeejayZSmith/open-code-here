@@ -1,4 +1,6 @@
 using Och.Application.Models;
+using Och.Application.Services;
+using Och.Application.Templates;
 using Och.Cli;
 using Och.Tests.Fakes;
 
@@ -52,6 +54,43 @@ public sealed class LifecycleCommandTests
 
         Assert.Equal(ExitCodes.Ok, runner.Run(["uninstall", "--purge", "--yes"]));
         Assert.Equal(ExitCodes.Ok, runner.Run(["uninstall", "--purge", "--yes"]));
+    }
+
+    [Fact]
+    public void Uninstall_Volumes_ForProject_ScopesRemovalToThatProject()
+    {
+        var fs = new FakeFileSystem();
+        fs.AddDirectory("/proj");
+        var runtime = new RecordingContainerRuntime();
+        var runner = new CliRunner(
+            fs, new StubConfigStore(fs), new FakeStateStore(),
+            new StringWriter(), new StringWriter(),
+            runtime: runtime,
+            readLine: () => "y");
+
+        Assert.Equal(ExitCodes.Ok, runner.Run(["uninstall", "/proj", "--volumes"]));
+
+        var labels = Assert.Single(runtime.RemoveLabels);
+        Assert.Equal("true", labels[RunProject.ManagedLabel]);
+        Assert.Equal(ProjectIdentity.Hash("/proj"), labels[RunProject.ProjectLabel]);
+    }
+
+    [Fact]
+    public void Uninstall_Volumes_WithoutProject_RemovesAllOchResources()
+    {
+        var fs = new FakeFileSystem();
+        var runtime = new RecordingContainerRuntime();
+        var runner = new CliRunner(
+            fs, new StubConfigStore(fs), new FakeStateStore(),
+            new StringWriter(), new StringWriter(),
+            runtime: runtime,
+            readLine: () => "y");
+
+        Assert.Equal(ExitCodes.Ok, runner.Run(["uninstall", "--volumes"]));
+
+        var labels = Assert.Single(runtime.RemoveLabels);
+        Assert.Equal("true", labels[RunProject.ManagedLabel]);
+        Assert.False(labels.ContainsKey(RunProject.ProjectLabel));
     }
 
     [Fact]

@@ -35,6 +35,7 @@ public static class Usage
           forget [DIR]         delete .och/ in the project
           install [--prefix DIR] [--modify-path]  seed config/templates; optionally add to PATH
           uninstall            remove the binary (see --volumes, --purge)
+          uninstall [DIR] --volumes  remove Docker resources for one project only
           version              print version
           help                 print this help
 

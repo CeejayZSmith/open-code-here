@@ -60,6 +60,42 @@ public sealed class FakeContainerRuntime : IContainerRuntime
         Task.FromResult(Result<bool>.Ok(true));
 }
 
+/// <summary>IContainerRuntime that records the labels each removal used.</summary>
+public sealed class RecordingContainerRuntime : IContainerRuntime
+{
+    public List<IReadOnlyDictionary<string, string>> RemoveLabels { get; } = new();
+
+    public Task<Result<int>> RunAsync(ContainerRunSpec spec, CancellationToken ct = default) =>
+        Task.FromResult(Result<int>.Ok(0));
+
+    public Task<Result<int>> RunOneShotAsync(ContainerRunSpec spec, CancellationToken ct = default) =>
+        Task.FromResult(Result<int>.Ok(0));
+
+    public Task<Result<string>> CaptureAsync(ContainerRunSpec spec, CancellationToken ct = default) =>
+        Task.FromResult(Result<string>.Ok(string.Empty));
+
+    public Task<Result<Unit>> EnsureVolumeAsync(string name, IReadOnlyDictionary<string, string> labels, CancellationToken ct = default) =>
+        Task.FromResult(Result<Unit>.Ok(default));
+
+    public Task<Result<bool>> VolumeExistsAsync(string name, CancellationToken ct = default) =>
+        Task.FromResult(Result<bool>.Ok(false));
+
+    public Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default) =>
+        Task.FromResult(Result<Unit>.Ok(default));
+
+    public Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(
+        IReadOnlyDictionary<string, string> labels,
+        ManagedResource kinds,
+        CancellationToken ct = default)
+    {
+        RemoveLabels.Add(new Dictionary<string, string>(labels));
+        return Task.FromResult(Result<IReadOnlyList<string>>.Ok([]));
+    }
+
+    public Task<Result<bool>> IsAvailableAsync(CancellationToken ct = default) =>
+        Task.FromResult(Result<bool>.Ok(true));
+}
+
 /// <summary>IImageRegistry returning a fixed tag without I/O.</summary>
 public sealed class FakeImageRegistry : IImageRegistry
 {

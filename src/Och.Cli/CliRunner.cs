@@ -123,12 +123,16 @@ public sealed class CliRunner
 
     private int ExecuteUninstall(Command.Uninstall uni)
     {
+        var projectDir = uni.Directory is { } dir ? Path.GetFullPath(_fs.ExpandHome(dir)) : null;
+
         // Destructive flags require confirmation unless --yes.
         if ((uni.Purge || uni.Volumes) && !uni.Yes)
         {
             var what = uni.Purge && uni.Volumes
                 ? "all och config/secrets and all Docker resources"
-                : uni.Purge ? "all och config/secrets" : "all Docker resources created by och";
+                : uni.Purge ? "all och config/secrets"
+                : projectDir is not null ? "all Docker resources created by och for this project"
+                : "all Docker resources created by och";
             _err.Write($"This will remove {what}. Continue? [y/N] ");
             var answer = _readLine();
             if (answer is null || !answer.Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase))
@@ -140,7 +144,7 @@ public sealed class CliRunner
 
         var runtime = uni.Volumes && _runtime is not null ? _runtime : new DryRunContainerRuntime();
         var uninstall = new Uninstall(_fs, _config, runtime);
-        var result = uninstall.ExecuteAsync(uni.Purge, uni.Volumes).GetAwaiter().GetResult();
+        var result = uninstall.ExecuteAsync(uni.Purge, uni.Volumes, projectDir).GetAwaiter().GetResult();
         if (result.IsFailure)
         {
             _err.WriteLine($"{Usage.ProgramName}: {result.Error}");

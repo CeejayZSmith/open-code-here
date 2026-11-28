@@ -90,8 +90,7 @@ For the `full`/`dotnet` templates the volumes live under `/home/opencode/`.
 ## Commands
 
 ```
-och [DIR]                     run opencode (current directory if DIR is omitted)
-och DIR -d DIR2 [-d DIR3]     extra directories, mounted read-only at /workspace/external/<name>
+och [DIR]                     run opencode (current directory if DIR is omitted)och DIR -d DIR2 [-d DIR3]     extra directories, mounted read-only at /workspace/external/<name>
 och --template NAME DIR       use a template (default: full)
 och --new                     start a fresh session (ignore the stored session id)
 och --session ID              resume a specific opencode session
@@ -103,7 +102,7 @@ och config templates [NAME]   list template folders, or open one
 och config FILE               open (or create) a specific file
 och forget [DIR]              delete .och/ in the project
 och install [--prefix DIR] [--modify-path]
-och uninstall [--yes] [--volumes] [--purge]
+och uninstall [DIR] [--yes] [--volumes] [--purge]   DIR = this project's resources only
 och version | help
 ```
 
@@ -283,6 +282,7 @@ rather than hard failures, so the agent still starts.
 och uninstall              # remove the binary (and the PATH block it added)
 och uninstall --purge      # also delete ~/.config/och/ (config + secrets)
 och uninstall --volumes    # also remove all Docker resources created by och (by label)
+och uninstall ~/proj --volumes   # only the Docker resources for that project
 ```
 
 Destructive flags prompt for confirmation unless `--yes`. Running `och uninstall` twice is
