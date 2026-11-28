@@ -32,20 +32,57 @@ public sealed class SeedingTests
     }
 
     [Fact]
-    public void Seed_OverwritesBuiltInTemplates()
+    public void Seed_RefreshesPristineBuiltInTemplates()
     {
         var fs = new FakeFileSystem();
         var seeder = MakeSeeder(fs);
         seeder.Seed(fs.ConfigDirectory);
 
-        // Simulate a stale/edited built-in template, then seed again.
+        // Simulate a pristine built-in whose shipped recipe moved on: the manifest says the
+        // file still matches what was shipped, so it is refreshed, not treated as an edit.
         var target = Path.Combine(fs.ConfigDirectory, "templates", "full", "template.json");
-        fs.WriteAllText(target, "{\"stale\":true}");
+        var manifestPath = Path.Combine(fs.ConfigDirectory, "builtins.json");
+        var shippedBefore = fs.ReadAllText(target);
+        fs.WriteAllText(manifestPath, $"{{\"templates/full/template.json\":\"{Hash(shippedBefore)}\"}}");
 
         var report = seeder.Seed(fs.ConfigDirectory);
-        Assert.Contains(target, report.Created);
-        Assert.NotEqual("{\"stale\":true}", fs.ReadAllText(target));
+        Assert.Contains(target, report.Skipped);
+
+        var updated = seeder.ReadEmbedded().Single(r => r.Path == "templates/full/template.json").Content;
+        Assert.Equal(updated, fs.ReadAllText(target));
     }
+
+    [Fact]
+    public void Seed_DoesNotClobberUserEditedBuiltInTemplate()
+    {
+        var fs = new FakeFileSystem();
+        var seeder = MakeSeeder(fs);
+        seeder.Seed(fs.ConfigDirectory);
+
+        var target = Path.Combine(fs.ConfigDirectory, "templates", "unity", "template.json");
+        fs.WriteAllText(target, "{\"mine\":true}");
+
+        var report = seeder.Seed(fs.ConfigDirectory);
+        Assert.Contains(target, report.Skipped);
+        Assert.Equal("{\"mine\":true}", fs.ReadAllText(target));
+    }
+
+    [Fact]
+    public void Seed_TreatsUnrecordedExistingTemplatesAsUserOwned()
+    {
+        // Installs from before the manifest existed have no record, so never clobber.
+        var fs = new FakeFileSystem();
+        var seeder = MakeSeeder(fs);
+        var target = Path.Combine(fs.ConfigDirectory, "templates", "full", "template.json");
+        fs.EnsureDirectory(Path.GetDirectoryName(target)!);
+        fs.WriteAllText(target, "{\"legacy\":true}");
+
+        seeder.Seed(fs.ConfigDirectory);
+        Assert.Equal("{\"legacy\":true}", fs.ReadAllText(target));
+    }
+
+    private static string Hash(string content) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
 
     [Fact]
     public void Seed_DoesNotOverwriteSecretsExample()
