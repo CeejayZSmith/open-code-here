@@ -73,7 +73,7 @@ public sealed class UnityTemplateMountTests
         var main = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main");
         Assert.NotNull(main.VolumeName);
         Assert.Null(main.Source);
-        Assert.Equal(ProjectIdentity.VolumeName("unity", "unity-main"), main.VolumeName);
+        Assert.Equal(ProjectIdentity.VolumeName("/proj", "unity-main"), main.VolumeName);
     }
 
     [Fact]

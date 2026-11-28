@@ -20,8 +20,19 @@ public static class ProjectIdentity
 
     public static string ContainerName(string projectDir) => $"och-{Hash(projectDir)}";
 
-    /// <summary>Namespaced named-volume name for a template volume.</summary>
-    public static string VolumeName(string templateName, string volumeName) =>
+    /// <summary>
+    /// Namespaced named-volume name. Scoped by the project hash (not the template name) so two
+    /// projects can never share caches, sessions or build output, even when they use the same
+    /// template.
+    /// </summary>
+    public static string VolumeName(string projectDir, string volumeName) =>
+        $"och-{Hash(projectDir)}-{volumeName}";
+
+    /// <summary>
+    /// Pre-project-scoping volume name (did not include the project hash). Only used to detect
+    /// and adopt legacy volumes; never created any more.
+    /// </summary>
+    public static string LegacyVolumeName(string templateName, string volumeName) =>
         $"och-{templateName}-{volumeName}";
 
     public static string ImageTag(Template template)

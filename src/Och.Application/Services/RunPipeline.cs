@@ -71,11 +71,24 @@ public sealed class RunPipeline
         var labels = ManagedLabels(options.ProjectDir);
         foreach (var volume in template.Volumes ?? [])
         {
-            var name = ProjectIdentity.VolumeName(templateName, volume.Name);
+            var name = ProjectIdentity.VolumeName(options.ProjectDir, volume.Name);
             var volResult = await _runtime.EnsureVolumeAsync(name, labels, ct);
             if (volResult.IsFailure)
             {
                 return outcome.Add($"volume {volume.Name}", StepOutcome.Failed(volResult.Error!));
+            }
+
+            // Upgrading from the pre-project-scoped naming: keep the data the user already has.
+            var exists = await _runtime.VolumeExistsAsync(name, ct);
+            if (exists.IsSuccess && !exists.Value)
+            {
+                var legacy = ProjectIdentity.LegacyVolumeName(templateName, volume.Name);
+                var legacyExists = await _runtime.VolumeExistsAsync(legacy, ct);
+                if (legacyExists.IsSuccess && legacyExists.Value)
+                {
+                    onProgress?.Invoke($"adopting existing volume {legacy}");
+                    await _runtime.CopyVolumeAsync(legacy, name, ct);
+                }
             }
         }
 
@@ -161,7 +174,7 @@ public sealed class RunPipeline
     {
         foreach (var volume in template.Volumes ?? [])
         {
-            var name = ProjectIdentity.VolumeName(template.Name ?? options.TemplateName, volume.Name);
+            var name = ProjectIdentity.VolumeName(options.ProjectDir, volume.Name);
             var mount = new ContainerMount { VolumeName = name, Target = volume.Target };
 
             // Root one-shot: fix ownership of the volume. Run every time (cheap; chown of an

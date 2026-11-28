@@ -39,6 +39,20 @@ public sealed class FakeContainerRuntime : IContainerRuntime
         return Task.FromResult(Result<Unit>.Ok(default));
     }
 
+    /// <summary>Volumes that already exist; scripted by tests to exercise legacy adoption.</summary>
+    public HashSet<string> ExistingVolumes { get; } = new(StringComparer.Ordinal);
+
+    public List<(string From, string To)> VolumeCopies { get; } = new();
+
+    public Task<Result<bool>> VolumeExistsAsync(string name, CancellationToken ct = default) =>
+        Task.FromResult(Result<bool>.Ok(ExistingVolumes.Contains(name)));
+
+    public Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default)
+    {
+        VolumeCopies.Add((from, to));
+        return Task.FromResult(Result<Unit>.Ok(default));
+    }
+
     public Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(IReadOnlyDictionary<string, string> labels, ManagedResource kinds, CancellationToken ct = default) =>
         Task.FromResult(Result<IReadOnlyList<string>>.Ok([]));
 
