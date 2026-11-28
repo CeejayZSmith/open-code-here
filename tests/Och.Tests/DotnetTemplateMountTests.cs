@@ -6,22 +6,12 @@ using Och.Tests.Fakes;
 namespace Och.Tests;
 
 /// <summary>
-/// The dotnet template shares <c>src</c> (everything the agent writes there is the host's, as
-/// decided) and keeps root-level build output (bin/obj/TestResults/artifacts) container-only.
+/// The dotnet template deliberately uses the default (whole-project) mount: .NET projects
+/// often need folders at the root (configs, Directory.Build.props, NuGet.config, ...) that a
+/// fixed shared/private layout would hide. Only NuGet + opencode state are container-owned.
 /// </summary>
 public sealed class DotnetTemplateMountTests
 {
-    private static readonly string OchData = new FakeFileSystem().DataDirectory;
-
-    private static RunProject Create(out FakeFileSystem fs)
-    {
-        fs = new FakeFileSystem();
-        fs.AddDirectory("/proj");
-        fs.AddDirectory("/proj/src/App");
-        fs.AddFile("/proj/src/App/Program.cs");
-        return new RunProject(fs, new StubConfigStore(fs));
-    }
-
     private static Template DotnetTemplate()
     {
         var file = Path.Combine(FindRepoRoot(), "templates", "dotnet", "template.json");
@@ -38,69 +28,41 @@ public sealed class DotnetTemplateMountTests
         Gid = 1000,
     };
 
-    [Fact]
-    public void SourcesAreShared_EverythingElseIsContainerOnly()
+    private static ContainerRunSpec Assemble()
     {
-        var sut = Create(out _);
-        var spec = sut.Assemble(DotnetTemplate(), null, Options(), "img").Value;
+        var fs = new FakeFileSystem();
+        fs.AddDirectory("/proj");
+        return new RunProject(fs, new StubConfigStore(fs)).Assemble(DotnetTemplate(), null, Options(), "img").Value;
+    }
 
-        Assert.Equal("/proj/src", Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/src").Source);
-        Assert.Equal(ProjectIdentity.VolumeName("/proj", "main"), Assert.Single(spec.Mounts, m => m.Target == "/workspace/main").VolumeName);
+    [Fact]
+    public void WholeProjectIsMountedWritable()
+    {
+        var spec = Assemble();
 
-        foreach (var folder in new[] { "bin", "obj", "TestResults", "artifacts" })
+        var main = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main");
+        Assert.Equal("/proj", main.Source);
+        Assert.False(main.Readonly);
+        Assert.Null(main.VolumeName);
+    }
+
+    [Fact]
+    public void NoProjectLayout_SoRootFilesAndFoldersStayVisible()
+    {
+        Assert.Null(DotnetTemplate().Project);
+        Assert.DoesNotContain(Assemble().Mounts, m => m.Target.StartsWith("/workspace/main/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NugetAndOpencodeStatePersistOnVolumes()
+    {
+        var spec = Assemble();
+
+        foreach (var target in new[] { "/home/opencode/.nuget", "/home/opencode/.local/share/opencode", "/home/opencode/.local/state", "/home/opencode/.cache" })
         {
-            var mount = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/" + folder);
-            Assert.Null(mount.VolumeName);
-            Assert.StartsWith(Path.Combine(OchData, "och", "projects"), mount.Source);
-            Assert.NotEqual("/proj/" + folder, mount.Source);
+            var mount = Assert.Single(spec.Mounts, m => m.Target == target);
+            Assert.NotNull(mount.VolumeName);
         }
-    }
-
-    [Fact]
-    public void NestedBuildOutputUnderSrcIsShared()
-    {
-        // Per the agreed rule: a shared folder is shared wholesale; src/bin is the host's.
-        var sut = Create(out _);
-        var spec = sut.Assemble(DotnetTemplate(), null, Options(), "img").Value;
-
-        Assert.DoesNotContain(
-            spec.Mounts,
-            m => m.Target.StartsWith("/workspace/main/src/", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void GitIgnore_GetsPrivatePaths()
-    {
-        var fs = new FakeFileSystem();
-        fs.AddDirectory("/proj");
-        var pipe = new RunPipeline(new FakeContainerRuntime(), new FakeImageRegistry(), fs, new RunProject(fs, new StubConfigStore(fs)));
-
-        pipe.ExecuteAsync(DotnetTemplate(), null, Options(), allowPull: false).GetAwaiter().GetResult();
-
-        var text = fs.ReadAllText("/proj/.gitignore");
-        Assert.Contains("/bin", text);
-        Assert.Contains("/obj", text);
-    }
-
-    [Fact]
-    public void PrivatePathUnderASharedFolderIsDropped_SharedWins()
-    {
-        var fs = new FakeFileSystem();
-        fs.AddDirectory("/proj");
-        fs.AddDirectory("/proj/src/bin");
-        var sut = new RunProject(fs, new StubConfigStore(fs));
-        var template = DotnetTemplate() with
-        {
-            Project = new ProjectLayout
-            {
-                Shared = [new ProjectSharedPath { Path = "src" }],
-                Private = ["src/bin"],
-            },
-        };
-
-        var spec = sut.Assemble(template, null, Options(), "img").Value;
-
-        Assert.DoesNotContain(spec.Mounts, m => m.Target == "/workspace/main/src/bin");
     }
 
     private static string FindRepoRoot()

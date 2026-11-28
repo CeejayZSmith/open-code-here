@@ -277,7 +277,7 @@ paths come from the host.
 |----------|-------|-------|
 | `full`    | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. opencode data/state/cache on per-project volumes. |
 | `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Shares only `Assets`, `Packages`, `ProjectSettings` and `ProjectVersion.txt`; `Library`/`Temp`/`Logs`/build output stay in the container, so the host can keep the project open in the Editor. |
-| `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Shares `src`; `bin`/`obj`/`TestResults`/`artifacts` at the project root stay in the container. NuGet + opencode state on volumes. |
+| `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Whole project mounted writable (no layout: root configs and `Directory.Build.props` etc. stay visible); NuGet + opencode state on volumes. |
 
 ### Unity licensing
 
