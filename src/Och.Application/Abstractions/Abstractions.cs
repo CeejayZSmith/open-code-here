@@ -19,7 +19,7 @@ public interface IContainerRuntime
     Task<Result<bool>> VolumeExistsAsync(string name, CancellationToken ct = default);
 
     /// <summary>Copy every file from one named volume into another (destination should be empty).</summary>
-    Task<Result<Unit>> CopyVolumeAsync(string from, string to, CancellationToken ct = default);
+    Task<Result<Unit>> CopyVolumeAsync(string source, string destination, CancellationToken ct = default);
 
     /// <summary>Remove containers/volumes/images matching the labels (label filter, never name globbing).</summary>
     Task<Result<IReadOnlyList<string>>> RemoveManagedAsync(
