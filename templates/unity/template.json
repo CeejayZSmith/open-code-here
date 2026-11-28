@@ -44,7 +44,10 @@
     ]
   },
   "volumes": [
-    { "name": "unity-home", "target": "/home/opencode/.local" }
+    { "name": "unity-home", "target": "/home/opencode/.local" },
+    { "name": "opencode-data",  "target": "/home/opencode/.local/share/opencode" },
+    { "name": "opencode-state", "target": "/home/opencode/.local/state" },
+    { "name": "opencode-cache", "target": "/home/opencode/.cache" }
   ],
   "env": [
     "UNITY_SERIAL",

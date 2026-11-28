@@ -10,8 +10,10 @@
     { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
   ],
   "volumes": [
-    { "name": "dotnet-nuget",    "target": "/home/opencode/.nuget" },
-    { "name": "dotnet-opencode", "target": "/home/opencode/.local/share/opencode" }
+    { "name": "nuget",          "target": "/home/opencode/.nuget" },
+    { "name": "opencode-data",  "target": "/home/opencode/.local/share/opencode" },
+    { "name": "opencode-state", "target": "/home/opencode/.local/state" },
+    { "name": "opencode-cache", "target": "/home/opencode/.cache" }
   ],
   "shmSize": "4g"
 }

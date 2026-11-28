@@ -3,5 +3,10 @@
   "image": { "base": "ghcr.io/anomalyco/opencode:latest" },
   "mounts": [
     { "source": "${PROJECT}", "target": "/workspace/main", "readonly": false }
+  ],
+  "volumes": [
+    { "name": "opencode-data",  "target": "/home/opencode/.local/share/opencode" },
+    { "name": "opencode-state", "target": "/home/opencode/.local/state" },
+    { "name": "opencode-cache", "target": "/home/opencode/.cache" }
   ]
 }
