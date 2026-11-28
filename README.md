@@ -16,11 +16,21 @@ nothing else on the host is.
 
 ## Quickstart
 
-Requires .NET 10 to build and Docker to run. The executable keeps the name `och` for
-convenience:
+Requires .NET 10 SDK to build and Docker to run. To install `och` on your `PATH`:
 
 ```sh
-dotnet build -c Release
+dotnet publish src/OpenCodeHere.Application -c Release -o publish
+./install.sh      # copies to ~/.local/share/och/bin and links och into ~/.local/bin
+```
+
+Run `sudo ./install.sh` to also get a system-wide `/usr/local/bin/och`. `./uninstall.sh`
+reverses the install (your `~/.config/och` and `~/.local/share/och/templates` are kept).
+The install symlinks a tiny wrapper that runs the published `och.dll` with `dotnet`, so keep
+the .NET runtime installed.
+
+To run from source without installing:
+
+```sh
 dotnet run --project src/OpenCodeHere.Application -- init --project-directory ~/code/project
 dotnet run --project src/OpenCodeHere.Application -- --project-directory ~/code/project
 ```
