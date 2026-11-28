@@ -1,7 +1,7 @@
 using System.Reflection;
 using OpenCodeHere.Core.Abstractions;
 
-namespace OpenCodeHere.Host.IO;
+namespace OpenCodeHere.Application.IO;
 
 /// <summary>
 /// Installs the templates embedded in the executable into the user's data directory

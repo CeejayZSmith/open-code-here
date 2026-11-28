@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace OpenCodeHere.Host.Process;
+namespace OpenCodeHere.Application.Process;
 
 /// <summary>Reads the host UID/GID from libc.</summary>
 public static partial class UserIds

@@ -1,8 +1,8 @@
 using OpenCodeHere.Core.OpenCode;
 using OpenCodeHere.Core.Results;
-using OpenCodeHere.Host.Process;
+using OpenCodeHere.Application.Process;
 
-namespace OpenCodeHere.Host.Docker;
+namespace OpenCodeHere.Application.Docker;
 
 public sealed class DockerContainerRuntime : IContainerRuntime
 {

@@ -2,7 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/OpenCodeHere.CLI/OpenCodeHere.CLI.csproj" />
     <Project Path="src/OpenCodeHere.Core/OpenCodeHere.Core.csproj" />
-    <Project Path="src/OpenCodeHere.Host/OpenCodeHere.Host.csproj" />
+    <Project Path="src/OpenCodeHere.Application/OpenCodeHere.Application.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenCodeHere.Tests/OpenCodeHere.Tests.csproj" />

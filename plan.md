@@ -51,18 +51,18 @@ global.json
 src/
   OpenCodeHere.Core/                 the application: domain + use cases + ports. No Docker, no Console.
   OpenCodeHere.CLI/                  command API, argument parsing, help. No Docker.
-  OpenCodeHere.Host/                 executable. Composition root + Docker/FS adapters.
+  OpenCodeHere.Application/          executable. Composition root + Docker/FS adapters.
 plan.md
 README.md
 ```
 
 ```text
-OpenCodeHere.Host ──▶ OpenCodeHere.CLI ──▶ OpenCodeHere.Core
+OpenCodeHere.Application ──▶ OpenCodeHere.CLI ──▶ OpenCodeHere.Core
 ```
 
 - `OpenCodeHere.Core` knows nothing about how commands are parsed or how Docker is invoked.
 - `OpenCodeHere.CLI` knows nothing about Docker; it only calls into `OpenCodeHere.Core`.
-- `OpenCodeHere.Host` is the only project that touches `Console`, environment, UID, and processes.
+- `OpenCodeHere.Application` is the only project that touches `Console`, environment, UID, and processes.
 
 `global.json` pins SDK 10.0.x with `rollForward: latestFeature`.
 `Directory.Build.props` sets `net10.0`, nullable, implicit usings, latest analyzers, and
@@ -352,16 +352,16 @@ contained change.
 
 ---
 
-## Container (`OpenCodeHere.Host`)
+## Container (`OpenCodeHere.Application`)
 
 ```text
-OpenCodeHere.Host/
+OpenCodeHere.Application/
   Program.cs                  composition root (~20 lines, no DI container)
   Docker/DockerContainerRuntime.cs
   Docker/DockerArgvBuilder.cs  all argv construction lives here
-  Io/PhysicalFileSystem.cs
-  Io/JsonProjectStore.cs
-  Io/JsonConfigStore.cs
+  IO/PhysicalFileSystem.cs
+  IO/JsonProjectStore.cs
+  IO/JsonConfigStore.cs
   Process/ProcessRunner.cs
   Process/UserIds.cs
 ```

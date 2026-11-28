@@ -1,6 +1,6 @@
 using OpenCodeHere.Core.Abstractions;
 
-namespace OpenCodeHere.Host.IO;
+namespace OpenCodeHere.Application.IO;
 
 public sealed class HostEnvironment : IEnvironment
 {
