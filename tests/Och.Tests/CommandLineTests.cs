@@ -86,6 +86,21 @@ public sealed class CommandLineTests
         Assert.True(u.Yes);
         Assert.True(u.Volumes);
         Assert.True(u.Purge);
+        Assert.Null(u.Directory);
+    }
+
+    [Fact]
+    public void Uninstall_ParsesOptionalDirectory()
+    {
+        var u = Assert.IsType<Command.Uninstall>(CommandLine.Parse(["uninstall", "/proj", "--volumes"]));
+        Assert.Equal("/proj", u.Directory);
+        Assert.True(u.Volumes);
+    }
+
+    [Fact]
+    public void Uninstall_RejectsUnknownFlag()
+    {
+        Assert.IsType<Command.Invalid>(CommandLine.Parse(["uninstall", "--bogus"]));
     }
 
     [Fact]

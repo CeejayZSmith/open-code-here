@@ -144,6 +144,7 @@ public static class CommandLine
         var yes = false;
         var volumes = false;
         var purge = false;
+        string? directory = null;
         foreach (var arg in args)
         {
             switch (arg)
@@ -158,11 +159,18 @@ public static class CommandLine
                     purge = true;
                     break;
                 default:
-                    return new Command.Invalid($"unknown argument '{arg}' for uninstall.");
+                    if (arg.StartsWith('-'))
+                    {
+                        return new Command.Invalid($"unknown argument '{arg}' for uninstall.");
+                    }
+
+                    // och uninstall [DIR] --volumes: remove only that project's resources.
+                    directory = arg;
+                    break;
             }
         }
 
-        return new Command.Uninstall(yes, volumes, purge);
+        return new Command.Uninstall(yes, volumes, purge, directory);
     }
 
     private static Command ParseConfig(List<string> args)

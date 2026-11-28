@@ -1,5 +1,6 @@
 using Och.Application.Abstractions;
 using Och.Application.Results;
+using Och.Application.Templates;
 
 namespace Och.Application.Services;
 
@@ -24,6 +25,7 @@ public sealed class Uninstall
     public async Task<Result<UninstallOutcome>> ExecuteAsync(
         bool purge,
         bool volumes,
+        string? projectDir = null,
         CancellationToken ct = default)
     {
         var removed = new List<string>();
@@ -36,7 +38,14 @@ public sealed class Uninstall
 
         if (volumes)
         {
+            // Scoped to one project when a directory is given, so uninstalling for one
+            // project never deletes another project's volumes.
             var labels = new Dictionary<string, string> { [RunProject.ManagedLabel] = "true" };
+            if (projectDir is not null)
+            {
+                labels[RunProject.ProjectLabel] = ProjectIdentity.Hash(projectDir);
+            }
+
             var result = await _runtime.RemoveManagedAsync(labels, ManagedResource.All, ct);
             if (result.IsFailure)
             {
