@@ -121,6 +121,19 @@ Template `opencode.json` and `keys/` *replace* the user-level ones rather than m
 template `Dockerfile` is normally `FROM ghcr.io/anomalyco/opencode:latest` plus extra
 packages — the stock image is Alpine with no node/npm, so install what you need.
 
+### Built-in `dotnet`
+
+`dotnet` ships a Dockerfile that adds the .NET 10 SDK to the stock image. .NET 10 is not in
+Alpine 3.24's repositories, so it installs from the 3.23 community feed:
+
+```dockerfile
+FROM ghcr.io/anomalyco/opencode:latest
+RUN apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/v3.23/community dotnet10-sdk
+```
+
+`dotnet build`, `dotnet test`, and friends work as your own user; NuGet and SDK caches live
+in the project volume (`HOME=/och`), so they persist between runs.
+
 ## Isolation and security
 
 - **Per-project isolation.** Each project gets its own container (`och-<guid>`) and its own
