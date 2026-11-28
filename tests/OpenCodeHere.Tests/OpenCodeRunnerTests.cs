@@ -167,6 +167,17 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public async Task TemplateEnvFile_ReplacesUserSecretsEnv()
+    {
+        _templates.Add("unity", env: "/cfg/templates/unity/.env");
+        _config.Result = new SecretInputs(null, null, "/cfg/secrets.env");
+
+        await Run(template: "unity");
+
+        Assert.Equal("/cfg/templates/unity/.env", _runtime.Ran!.Secrets.SecretsEnvPath);
+    }
+
+    [Fact]
     public async Task TemplateWithDockerfile_UsesBuiltImage()
     {
         _templates.Add("dotnet", dockerfile: "/templates/dotnet/Dockerfile");

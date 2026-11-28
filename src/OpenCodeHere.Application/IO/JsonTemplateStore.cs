@@ -42,7 +42,8 @@ public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem file
             Directory: directory,
             Dockerfile: Existing(Path.Combine(directory, "Dockerfile")),
             OpencodeConfig: Existing(Path.Combine(directory, "opencode.json")),
-            KeysDirectory: Existing(Path.Combine(directory, "keys")));
+            KeysDirectory: Existing(Path.Combine(directory, "keys")),
+            EnvFile: EnvFor(name));
     }
 
     private IEnumerable<string> Roots =>
@@ -50,6 +51,13 @@ public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem file
         Path.Combine(Base("XDG_DATA_HOME", ".local", "share"), "och", "templates"),
         Path.Combine(Base("XDG_CONFIG_HOME", ".config"), "och", "templates"),
     ];
+
+    /// <summary>
+    /// A template's env file is user data, so it lives in the config-dir template
+    /// (<c>~/.config/och/templates/&lt;name&gt;/.env</c>) rather than next to a built-in.
+    /// </summary>
+    private string? EnvFor(string name) =>
+        Existing(Path.Combine(Base("XDG_CONFIG_HOME", ".config"), "och", "templates", name, ".env"));
 
     private string Base(string variable, params string[] fallback) =>
         environment.GetVariable(variable) is { Length: > 0 } xdg

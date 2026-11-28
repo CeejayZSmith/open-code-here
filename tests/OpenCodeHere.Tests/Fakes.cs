@@ -91,8 +91,8 @@ internal sealed class FakeTemplates : ITemplateStore
 
     public Template? Find(string name) => Templates.GetValueOrDefault(name);
 
-    public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null) =>
-        Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys);
+    public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null, string? env = null) =>
+        Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys, env);
 }
 
 internal sealed class FakeImageBuilder : ITemplateImageBuilder
