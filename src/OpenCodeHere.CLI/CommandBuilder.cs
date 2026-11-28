@@ -1,4 +1,4 @@
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
 /// <summary>One command. Its usage comes from the same definition that parses it.</summary>
 public sealed class CommandBuilder

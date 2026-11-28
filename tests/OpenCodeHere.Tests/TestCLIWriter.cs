@@ -2,8 +2,8 @@ using OpenCodeHere.Core.Abstractions;
 
 namespace OpenCodeHere.Tests;
 
-/// <summary>An <see cref="ICliWriter"/> that records stdout and stderr separately.</summary>
-internal sealed class TestCliWriter : ICliWriter
+/// <summary>An <see cref="ICLIWriter"/> that records stdout and stderr separately.</summary>
+internal sealed class TestCLIWriter : ICLIWriter
 {
     public StringWriter Out { get; } = new();
 

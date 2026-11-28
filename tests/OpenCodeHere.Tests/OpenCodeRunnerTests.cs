@@ -16,7 +16,7 @@ public sealed class OpenCodeRunnerTests
     private readonly FakeConfirmation _confirmation = new();
     private readonly FakeEnvironment _environment = new();
     private readonly FakeFileSystem _files = new();
-    private readonly TestCliWriter _writer = new();
+    private readonly TestCLIWriter _writer = new();
 
     public OpenCodeRunnerTests()
     {

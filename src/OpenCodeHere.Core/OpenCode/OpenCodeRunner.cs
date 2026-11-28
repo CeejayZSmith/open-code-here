@@ -16,7 +16,7 @@ public sealed class OpenCodeRunner(
     IUserConfirmation confirmation,
     IEnvironment environment,
     IFileSystem fileSystem,
-    ICliWriter output)
+    ICLIWriter output)
 {
     /// <summary>Creates <c>.och/</c> for a project, optionally recording a template.</summary>
     public Result<int> Init(string? directory, string? template)

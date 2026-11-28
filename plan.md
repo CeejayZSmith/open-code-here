@@ -50,18 +50,18 @@ Directory.Packages.props
 global.json
 src/
   OpenCodeHere.Core/                 the application: domain + use cases + ports. No Docker, no Console.
-  OpenCodeHere.Cli/                  command API, argument parsing, help. No Docker.
+  OpenCodeHere.CLI/                  command API, argument parsing, help. No Docker.
   OpenCodeHere.Host/                 executable. Composition root + Docker/FS adapters.
 plan.md
 README.md
 ```
 
 ```text
-OpenCodeHere.Host ──▶ OpenCodeHere.Cli ──▶ OpenCodeHere.Core
+OpenCodeHere.Host ──▶ OpenCodeHere.CLI ──▶ OpenCodeHere.Core
 ```
 
 - `OpenCodeHere.Core` knows nothing about how commands are parsed or how Docker is invoked.
-- `OpenCodeHere.Cli` knows nothing about Docker; it only calls into `OpenCodeHere.Core`.
+- `OpenCodeHere.CLI` knows nothing about Docker; it only calls into `OpenCodeHere.Core`.
 - `OpenCodeHere.Host` is the only project that touches `Console`, environment, UID, and processes.
 
 `global.json` pins SDK 10.0.x with `rollForward: latestFeature`.
@@ -235,7 +235,7 @@ is idempotent and does nothing if `.och/` already exists.
 
 ---
 
-## Command API (`OpenCodeHere.Cli`)
+## Command API (`OpenCodeHere.CLI`)
 
 Adding a command should be a few lines, with usage and help derived from the same
 definition so they cannot drift. Class handlers and function handlers are both supported.
@@ -243,11 +243,11 @@ definition so they cannot drift. Class handlers and function handlers are both s
 ### Core types
 
 ```csharp
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
-public sealed record CommandContext(ICliWriter Out, ICliWriter Err, CancellationToken CancellationToken);
+public sealed record CommandContext(ICLIWriter Out, ICLIWriter Err, CancellationToken CancellationToken);
 
-public interface ICliCommand<in TArgs>
+public interface ICLICommand<in TArgs>
 {
     ValueTask<int> ExecuteAsync(TArgs args, CommandContext context);
 }
@@ -258,7 +258,7 @@ public sealed record RunArgs(string? ProjectDirectory, bool DryRun);
 ### Building the application
 
 ```csharp
-var cli = CliApplication.Create("och", "open-code-here")
+var cli = CLIApplication.Create("och", "open-code-here")
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
         .WithOption("project-directory", "project directory (default: current)")
@@ -272,18 +272,18 @@ return await cli.RunAsync(args, context);
 
 - A function handler is `.WithHandler((parsed, ctx) => ...)`; commands set their own args from
   `ParsedArgs` (`Get(name)`, `IsSet(flag)`), so there is no reflection or binding magic.
-- `ICliCommand<TArgs>` exists for commands that deserve a class (any real use case).
+- `ICLICommand<TArgs>` exists for commands that deserve a class (any real use case).
 - `AsDefault()` makes bare `och` route to it.
-- `ICliWriter` abstracts stdout/stderr so commands are pure and testable.
+- `ICLIWriter` abstracts stdout/stderr so commands are pure and testable.
 - Unknown options produce a usage error (exit 2).
 
 ### Command implementations
 
 ```text
-OpenCodeHere.Cli/
-  CliApplication.cs             routing, help, error → exit code
+OpenCodeHere.CLI/
+  CLIApplication.cs             routing, help, error → exit code
   CommandBuilder.cs             one command: flags, argument, parsing, usage
-  CommandContext.cs             CommandContext + ICliCommand<TArgs>
+  CommandContext.cs             CommandContext + ICLICommand<TArgs>
   ParsedArgs.cs / UsageException.cs / ExitCodes.cs / CliWriter.cs
   Commands/RunCommand.cs        (class)
   Commands/InitCommand.cs       (class)
@@ -308,7 +308,7 @@ OpenCodeHere.Core/
   Config/
     IOpenCodeHereConfigStore.cs   paths + bootstrap of ~/.config/och, SecretInputs
   Abstractions/
-    IFileSystem.cs, IEnvironment.cs, ICliWriter.cs
+    IFileSystem.cs, IEnvironment.cs, ICLIWriter.cs
   Results/
     Result.cs, FailureKind.cs
 ```
@@ -447,6 +447,6 @@ Notes:
 | Custom images per project | `config.json` field → `OpenCodeRun.Image`                       |
 | User-authored templates | already read from `$XDG_CONFIG_HOME/och/templates`               |
 | Extra directories (`-d`) | new `ContainerMount`s on `OpenCodeRun` + a `CommandBuilder` option |
-| `och config`            | new `ICliCommand` in `OpenCodeHere.Cli`, use case in `OpenCodeHere.Core`           |
+| `och config`            | new `ICLICommand` in `OpenCodeHere.CLI`, use case in `OpenCodeHere.Core`           |
 | `install` / `uninstall` | new commands; labels already on every resource                   |
 | One container per project | check for `--name och-<guid>` before running                    |

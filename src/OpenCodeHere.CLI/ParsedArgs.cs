@@ -1,4 +1,4 @@
-namespace OpenCodeHere.Cli;
+namespace OpenCodeHere.CLI;
 
 /// <summary>The flags and options parsed for a command.</summary>
 public sealed class ParsedArgs
