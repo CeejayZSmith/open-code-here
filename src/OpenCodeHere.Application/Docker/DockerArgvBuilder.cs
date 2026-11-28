@@ -6,6 +6,7 @@ namespace OpenCodeHere.Application.Docker;
 public static class DockerArgvBuilder
 {
     private const string ConfigTarget = "/och/.config/opencode/opencode.json";
+    private const string AgentsTarget = "/och/.config/opencode/AGENTS.md";
     private const string KeysTarget = "/run/och/keys";
 
     /// <summary>The one-off container that hands a fresh volume to the run user.</summary>
@@ -48,6 +49,12 @@ public static class DockerArgvBuilder
         {
             argv.Add("-v");
             argv.Add($"{keys}:{KeysTarget}:ro");
+        }
+
+        if (run.AgentsFile is { } agents)
+        {
+            argv.Add("-v");
+            argv.Add($"{agents}:{AgentsTarget}:ro");
         }
 
         if (run.Secrets.SecretsEnvPath is { } secrets)

@@ -191,6 +191,7 @@ public sealed class OpenCodeRunner(
         {
             Image = image.Value ?? OpenCodeRun.DefaultImage,
             UseImageEntrypoint = image.Value is not null,
+            AgentsFile = resolved?.AgentsFile,
             ProjectDirectory = projectDirectory,
             ContainerName = project.ContainerName,
             VolumeName = project.VolumeName,

@@ -56,6 +56,20 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
+    public void Run_MountsTemplateAgentsFileGlobally()
+    {
+        var argv = DockerArgvBuilder.Run(Run() with { AgentsFile = "/tmp/t/unity/AGENTS.md" });
+
+        Assert.Contains("/tmp/t/unity/AGENTS.md:/och/.config/opencode/AGENTS.md:ro", argv);
+    }
+
+    [Fact]
+    public void Run_WithoutAgentsFile_MountsNothing()
+    {
+        Assert.DoesNotContain(DockerArgvBuilder.Run(Run()), a => a.Contains("AGENTS.md"));
+    }
+
+    [Fact]
     public void Run_LeavesTemplateImagesOwnEntrypoint()
     {
         var argv = DockerArgvBuilder.Run(Run() with { Image = "och-template-unity", UseImageEntrypoint = true });
