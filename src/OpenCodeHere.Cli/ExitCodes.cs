@@ -14,7 +14,11 @@ public static class ExitCodes
         }
 
         var failure = result.Failure!.Value;
-        error.WriteError(Format(failure));
+        if (failure.Message.Length > 0)
+        {
+            error.WriteError(Format(failure));
+        }
+
         return failure.Kind switch
         {
             FailureKind.Usage => CliApplication.UsageError,

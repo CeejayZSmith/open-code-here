@@ -4,21 +4,24 @@ namespace OpenCodeHere.Tests;
 
 public sealed class CliApplicationTests
 {
-    private static CliApplication App(List<RunArgs> runs) =>
+    private sealed record Parsed(string? ProjectDirectory, string? Template, bool DryRun);
+
+    private static CliApplication App(List<Parsed> runs) =>
         CliApplication.Create("och", "test")
             .Add(CommandBuilder.Create("run", "Run")
                 .AsDefault()
                 .WithArgument("directory")
+                .WithOption("template", "template")
                 .WithFlag("dry-run", "dry run")
                 .WithHandler((parsed, _) =>
                 {
-                    runs.Add(new RunArgs(parsed.Positional, parsed.IsSet("dry-run")));
+                    runs.Add(new Parsed(parsed.Positional, parsed.Get("template"), parsed.IsSet("dry-run")));
                     return ValueTask.FromResult(CliApplication.Success);
                 }));
 
-    private static async Task<(int Code, TestCliWriter Writer, List<RunArgs> Runs)> Run(params string[] args)
+    private static async Task<(int Code, TestCliWriter Writer, List<Parsed> Runs)> Run(params string[] args)
     {
-        var runs = new List<RunArgs>();
+        var runs = new List<Parsed>();
         var writer = new TestCliWriter();
         var code = await App(runs).RunAsync(args, new CommandContext(writer, writer, CancellationToken.None));
         return (code, writer, runs);
@@ -30,7 +33,7 @@ public sealed class CliApplicationTests
         var (code, _, runs) = await Run();
 
         Assert.Equal(0, code);
-        Assert.Equal(new RunArgs(null, false), Assert.Single(runs));
+        Assert.Equal(new Parsed(null, null, false), Assert.Single(runs));
     }
 
     [Fact]
@@ -46,7 +49,7 @@ public sealed class CliApplicationTests
     {
         var (_, _, runs) = await Run("--dry-run", "/code/project");
 
-        Assert.Equal(new RunArgs("/code/project", true), Assert.Single(runs));
+        Assert.Equal(new Parsed("/code/project", null, true), Assert.Single(runs));
     }
 
     [Fact]

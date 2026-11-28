@@ -13,4 +13,7 @@ public interface IProjectStore
 
     /// <summary>Loads an initialized project, or fails with <see cref="FailureKind.NotInitialized"/>.</summary>
     Result<Project> Open(string projectDirectory);
+
+    /// <summary>Records the project's template in <c>config.json</c>.</summary>
+    Result<bool> SaveTemplate(Project project, string? templateName);
 }

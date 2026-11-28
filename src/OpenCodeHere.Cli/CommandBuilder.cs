@@ -4,6 +4,7 @@ namespace OpenCodeHere.Cli;
 public sealed class CommandBuilder
 {
     private readonly List<(string Name, string Help)> _flags = [];
+    private readonly List<(string Name, string Help)> _options = [];
     private readonly List<string> _aliases = [];
     private Func<ParsedArgs, CommandContext, ValueTask<int>>? _handler;
 
@@ -22,7 +23,7 @@ public sealed class CommandBuilder
 
     public IReadOnlyList<string> Aliases => _aliases;
 
-    internal IReadOnlyList<(string Name, string Help)> Flags => _flags;
+    internal IReadOnlyList<(string Name, string Help)> Options => [.. _flags, .. _options];
 
     internal bool IsDefault { get; private set; }
 
@@ -44,6 +45,13 @@ public sealed class CommandBuilder
     public CommandBuilder WithFlag(string name, string help)
     {
         _flags.Add((name, help));
+        return this;
+    }
+
+    /// <summary>An option that takes a value: <c>--name VALUE</c>.</summary>
+    public CommandBuilder WithOption(string name, string help)
+    {
+        _options.Add((name, help));
         return this;
     }
 
@@ -69,8 +77,9 @@ public sealed class CommandBuilder
         var parsed = new ParsedArgs();
         var valuesOnly = false;
 
-        foreach (var token in tokens)
+        for (var index = 0; index < tokens.Count; index++)
         {
+            var token = tokens[index];
             if (!valuesOnly && token == "--")
             {
                 valuesOnly = true;
@@ -78,7 +87,19 @@ public sealed class CommandBuilder
             else if (!valuesOnly && token.StartsWith("--", StringComparison.Ordinal))
             {
                 var name = token[2..];
-                parsed.AddFlag(name, _flags.Any(f => f.Name == name), $"{Environment.NewLine}usage: {Usage()}");
+                if (_options.Any(o => o.Name == name))
+                {
+                    if (index + 1 >= tokens.Count)
+                    {
+                        throw new UsageException($"option '--{name}' requires a value{Environment.NewLine}usage: {Usage()}");
+                    }
+
+                    parsed.AddValue(name, tokens[++index]);
+                }
+                else
+                {
+                    parsed.AddFlag(name, _flags.Any(f => f.Name == name), $"{Environment.NewLine}usage: {Usage()}");
+                }
             }
             else if (!valuesOnly && token.StartsWith('-') && token.Length > 1)
             {
@@ -99,7 +120,8 @@ public sealed class CommandBuilder
 
     public string Usage()
     {
-        var flags = string.Concat(_flags.Select(f => $" [--{f.Name}]"));
+        var flags = string.Concat(_flags.Select(f => $" [--{f.Name}]"))
+            + string.Concat(_options.Select(o => $" [--{o.Name} VALUE]"));
         var argument = ArgumentHelp is null ? string.Empty : " [dir]";
         return $"{Name}{flags}{argument}";
     }

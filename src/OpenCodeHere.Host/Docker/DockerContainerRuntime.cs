@@ -28,6 +28,15 @@ public sealed class DockerContainerRuntime : IContainerRuntime
     public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
         Task.Run(() => ProcessRunner.Run(DockerArgvBuilder.Run(run), inheritTerminal: true).ExitCode, cancellationToken);
 
+    public Task<Result<bool>> RemoveContainerAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
+        Task.Run(() =>
+        {
+            var result = ProcessRunner.Run(["docker", "rm", "--force", run.ContainerName]);
+            return result.ExitCode == 0
+                ? Result<bool>.Ok(true)
+                : Result<bool>.Fail(Failure.Generic($"could not remove container '{run.ContainerName}': {result.StdErr.Trim()}"));
+        }, cancellationToken);
+
     private static bool DockerAvailable()
     {
         try

@@ -6,59 +6,14 @@ using OpenCodeHere.Core.Results;
 
 namespace OpenCodeHere.Tests;
 
-internal sealed class FakeProjectStore : IProjectStore
-{
-    public Project Project { get; } = new("/project", new ProjectConfig { ProjectId = "abc" });
-
-    public bool Initialized { get; set; } = true;
-
-    public int InitCount { get; private set; }
-
-    public bool Exists(string projectDirectory) => Initialized;
-
-    public Result<Project> Init(string projectDirectory)
-    {
-        InitCount++;
-        Initialized = true;
-        return Result<Project>.Ok(Project);
-    }
-
-    public Result<Project> Open(string projectDirectory) =>
-        Initialized ? Result<Project>.Ok(Project) : Failure.NotInitialized(projectDirectory);
-}
-
-internal sealed class FakeConfigStore : IOpenCodeHereConfigStore
-{
-    public SecretInputs Result { get; set; } = new(null, null, null);
-
-    public SecretInputs Ensure() => Result;
-}
-
-internal sealed class FakeRuntime : IContainerRuntime
-{
-    public OpenCodeRun? Ran { get; private set; }
-
-    public int ExitCode { get; set; }
-
-    public Result<bool> OwnershipResult { get; set; } = Result<bool>.Ok(true);
-
-    public IReadOnlyList<string> Describe(OpenCodeRun run) => ["docker", "run", "image", "arg with space"];
-
-    public Task<Result<bool>> EnsureVolumeOwnedAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
-        Task.FromResult(OwnershipResult);
-
-    public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken)
-    {
-        Ran = run;
-        return Task.FromResult(ExitCode);
-    }
-}
-
 public sealed class OpenCodeRunnerTests
 {
     private readonly FakeProjectStore _projects = new();
     private readonly FakeConfigStore _config = new();
     private readonly FakeRuntime _runtime = new();
+    private readonly FakeTemplates _templates = new();
+    private readonly FakeImageBuilder _images = new();
+    private readonly FakeConfirmation _confirmation = new();
     private readonly FakeEnvironment _environment = new();
     private readonly FakeFileSystem _files = new();
     private readonly TestCliWriter _writer = new();
@@ -70,12 +25,15 @@ public sealed class OpenCodeRunnerTests
     }
 
     private OpenCodeRunner Runner() =>
-        new(_projects, _config, _runtime, _environment, _files, _writer);
+        new(_projects, _config, _runtime, _templates, _images, _confirmation, _environment, _files, _writer);
+
+    private Task<Result<int>> Run(string? template = null, bool allowSwitch = false, bool dryRun = false) =>
+        Runner().RunAsync("/project", template, allowSwitch, dryRun, CancellationToken.None);
 
     [Fact]
     public async Task MissingDirectory_IsUsageFailure()
     {
-        var result = await Runner().RunAsync("/missing", dryRun: false, CancellationToken.None);
+        var result = await Runner().RunAsync("/missing", null, false, false, CancellationToken.None);
 
         Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
     }
@@ -85,7 +43,7 @@ public sealed class OpenCodeRunnerTests
     {
         _projects.Initialized = false;
 
-        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
+        var result = await Run();
 
         Assert.Equal(FailureKind.NotInitialized, result.Failure!.Value.Kind);
         Assert.Contains("och init /project", result.Failure!.Value.Message);
@@ -97,7 +55,7 @@ public sealed class OpenCodeRunnerTests
     {
         _projects.Initialized = false;
 
-        var result = Runner().Init("/project");
+        var result = Runner().Init("/project", null);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, _projects.InitCount);
@@ -107,7 +65,7 @@ public sealed class OpenCodeRunnerTests
     [Fact]
     public void Init_OnInitializedProject_DoesNothing()
     {
-        var result = Runner().Init("/project");
+        var result = Runner().Init("/project", null);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0, _projects.InitCount);
@@ -115,9 +73,29 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public void Init_WithTemplate_PersistsIt()
+    {
+        _templates.Add("dotnet");
+        _projects.Initialized = false;
+
+        Runner().Init("/project", "dotnet");
+
+        Assert.Equal("dotnet", _projects.SavedTemplate);
+    }
+
+    [Fact]
+    public void Init_WithUnknownTemplate_IsUsageFailure()
+    {
+        var result = Runner().Init("/project", "nope");
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Contains("nope", result.Failure!.Value.Message);
+    }
+
+    [Fact]
     public async Task DryRun_PrintsQuotedCommandAndDoesNotRun()
     {
-        var result = await Runner().RunAsync("/project", dryRun: true, CancellationToken.None);
+        var result = await Run(dryRun: true);
 
         Assert.True(result.IsSuccess);
         Assert.Null(_runtime.Ran);
@@ -127,12 +105,11 @@ public sealed class OpenCodeRunnerTests
     [Fact]
     public async Task Run_BuildsRunFromProjectAndHost()
     {
-        _runtime.ExitCode = 0;
-
-        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
+        var result = await Run();
 
         Assert.True(result.IsSuccess);
         var run = _runtime.Ran!;
+        Assert.Equal(OpenCodeRun.DefaultImage, run.Image);
         Assert.Equal(ProjectId.ContainerName("abc"), run.ContainerName);
         Assert.Equal(ProjectId.VolumeName("abc"), run.VolumeName);
         Assert.Equal(1000, run.Uid);
@@ -140,11 +117,138 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public async Task NoTemplate_UsesUserConfigAndStockImage()
+    {
+        _config.Result = new SecretInputs("/cfg/opencode.json", "/cfg/keys", null);
+
+        await Run();
+
+        Assert.Equal("/cfg/opencode.json", _runtime.Ran!.Secrets.OpencodeConfigPath);
+        Assert.Equal("/cfg/keys", _runtime.Ran!.Secrets.KeysDirectory);
+        Assert.Empty(_images.Calls);
+    }
+
+    [Fact]
+    public async Task ConfiguredTemplate_IsUsedWithoutAsking()
+    {
+        _templates.Add("dotnet", opencodeConfig: "/templates/dotnet/opencode.json");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+        _config.Result = new SecretInputs("/cfg/opencode.json", null, null);
+
+        await Run();
+
+        Assert.Null(_confirmation.Asked);
+        Assert.Equal("/templates/dotnet/opencode.json", _runtime.Ran!.Secrets.OpencodeConfigPath);
+    }
+
+    [Fact]
+    public async Task TemplateFiles_ReplaceUserConfig()
+    {
+        _templates.Add("unity", opencodeConfig: "/templates/unity/opencode.json", keys: "/templates/unity/keys");
+        _config.Result = new SecretInputs("/cfg/opencode.json", "/cfg/keys", "/cfg/secrets.env");
+
+        await Run(template: "unity");
+
+        var secrets = _runtime.Ran!.Secrets;
+        Assert.Equal("/templates/unity/opencode.json", secrets.OpencodeConfigPath);
+        Assert.Equal("/templates/unity/keys", secrets.KeysDirectory);
+        Assert.Equal("/cfg/secrets.env", secrets.SecretsEnvPath);
+    }
+
+    [Fact]
+    public async Task TemplateWithDockerfile_UsesBuiltImage()
+    {
+        _templates.Add("dotnet", dockerfile: "/templates/dotnet/Dockerfile");
+
+        await Run(template: "dotnet");
+
+        Assert.Equal("och-template-dotnet", _runtime.Ran!.Image);
+        Assert.Equal(("dotnet", false), Assert.Single(_images.Calls));
+    }
+
+    [Fact]
+    public async Task UnknownTemplate_IsUsageFailureAndDoesNotRun()
+    {
+        var result = await Run(template: "nope");
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task SwitchingTemplate_AsksAndPersistsWhenAccepted()
+    {
+        _templates.Add("dotnet");
+        _templates.Add("unity");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+
+        await Run(template: "unity");
+
+        Assert.NotNull(_confirmation.Asked);
+        Assert.Equal("unity", _projects.SavedTemplate);
+        Assert.NotNull(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task SwitchingTemplate_AbortsWhenDeclined()
+    {
+        _templates.Add("dotnet");
+        _templates.Add("unity");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+        _confirmation.Answer = false;
+
+        var result = await Run(template: "unity");
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(_projects.SavedTemplate);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task SwitchingTemplate_WithAllowSwitch_SkipsPrompt()
+    {
+        _templates.Add("dotnet");
+        _templates.Add("unity");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+
+        await Run(template: "unity", allowSwitch: true);
+
+        Assert.Null(_confirmation.Asked);
+        Assert.NotNull(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task NonInteractiveSwitch_IsUsageFailure()
+    {
+        _templates.Add("dotnet");
+        _templates.Add("unity");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+        _confirmation.Answer = null;
+
+        var result = await Run(template: "unity");
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task Rebuild_ForcesNoCacheAndFreshContainer()
+    {
+        _templates.Add("dotnet", dockerfile: "/templates/dotnet/Dockerfile");
+
+        await Runner().RebuildAsync("/project", "dotnet", false, false, CancellationToken.None);
+
+        Assert.Equal(("dotnet", true), Assert.Single(_images.Calls));
+        Assert.Equal(1, _runtime.RemoveCount);
+        Assert.NotNull(_runtime.Ran);
+    }
+
+    [Fact]
     public async Task NonZeroExit_IsFailure()
     {
         _runtime.ExitCode = 1;
 
-        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
+        var result = await Run();
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, result.Value);
@@ -155,7 +259,7 @@ public sealed class OpenCodeRunnerTests
     {
         _runtime.OwnershipResult = Failure.MissingDependency("no docker");
 
-        var result = await Runner().RunAsync("/project", dryRun: false, CancellationToken.None);
+        var result = await Run();
 
         Assert.Equal(FailureKind.MissingDependency, result.Failure!.Value.Kind);
         Assert.Null(_runtime.Ran);

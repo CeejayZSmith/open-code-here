@@ -51,6 +51,22 @@ public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore
         return Init(projectDirectory);
     }
 
+    public Result<bool> SaveTemplate(Project project, string? templateName)
+    {
+        var config = project.Config with { Template = templateName };
+        var path = Path.Combine(project.Directory, DirectoryName, "config.json");
+
+        try
+        {
+            fileSystem.WriteAllText(path, JsonSerializer.Serialize(config, ProjectConfigJsonContext.Default.ProjectConfig));
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Failure.Generic($"could not write {path}: {exception.Message}");
+        }
+    }
+
     private T? Load<T>(string path, JsonTypeInfo<T> typeInfo) =>
         fileSystem.FileExists(path)
             ? JsonSerializer.Deserialize(fileSystem.ReadAllText(path), typeInfo)

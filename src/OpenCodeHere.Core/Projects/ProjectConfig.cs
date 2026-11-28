@@ -16,4 +16,8 @@ public sealed record ProjectConfig
     /// <summary>Random GUID, generated once per machine and never regenerated.</summary>
     [JsonPropertyName("projectId")]
     public required string ProjectId { get; init; }
+
+    /// <summary>The template this project runs with, or <c>null</c> for the stock image.</summary>
+    [JsonPropertyName("template")]
+    public string? Template { get; init; }
 }
