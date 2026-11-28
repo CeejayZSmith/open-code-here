@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Och.Core.Projects;
 
 [JsonSerializable(typeof(ProjectConfig))]
-internal sealed partial class ProjectConfigJsonContext : JsonSerializerContext;
+public sealed partial class ProjectConfigJsonContext : JsonSerializerContext;
 
 /// <summary><c>.och/config.json</c> — slow-changing project settings.</summary>
 public sealed record ProjectConfig

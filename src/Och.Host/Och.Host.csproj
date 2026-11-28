@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>och</AssemblyName>
     <RootNamespace>Och.Host</RootNamespace>
   </PropertyGroup>

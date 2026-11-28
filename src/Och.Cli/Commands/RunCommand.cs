@@ -3,7 +3,8 @@ using Och.Core.Results;
 
 namespace Och.Cli;
 
-public sealed record RunArgs(string ProjectDirectory, bool NewSession, bool DryRun);
+/// <summary>Arguments for <c>run</c>.</summary>
+public sealed record RunArgs(string? ProjectDirectory, bool NewSession, bool DryRun);
 
 /// <summary>Runs opencode for a project.</summary>
 public sealed class RunCommand(OpenCodeRunner runner) : ICliCommand<RunArgs>

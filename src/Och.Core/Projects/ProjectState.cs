@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Och.Core.Projects;
 
 [JsonSerializable(typeof(ProjectState))]
-internal sealed partial class ProjectStateJsonContext : JsonSerializerContext;
+public sealed partial class ProjectStateJsonContext : JsonSerializerContext;
 
 /// <summary><c>.och/state.json</c> — machine-specific, frequently-changing values.</summary>
 public sealed record ProjectState
