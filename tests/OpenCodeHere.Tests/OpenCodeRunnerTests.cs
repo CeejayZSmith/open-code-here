@@ -178,6 +178,25 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public async Task TemplateAgentsFile_IsMountedForTheRun()
+    {
+        _templates.Templates["unity"] = new OpenCodeHere.Core.Templates.Template(
+            "unity", "/templates/unity", null, null, null, null, "/templates/unity/AGENTS.md");
+
+        await Run(template: "unity");
+
+        Assert.Equal("/templates/unity/AGENTS.md", _runtime.Ran!.AgentsFile);
+    }
+
+    [Fact]
+    public async Task NoTemplate_HasNoAgentsFile()
+    {
+        await Run();
+
+        Assert.Null(_runtime.Ran!.AgentsFile);
+    }
+
+    [Fact]
     public async Task TemplateWithDockerfile_UsesBuiltImage()
     {
         _templates.Add("dotnet", dockerfile: "/templates/dotnet/Dockerfile");

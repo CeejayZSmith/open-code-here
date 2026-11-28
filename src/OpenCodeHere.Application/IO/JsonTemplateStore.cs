@@ -43,7 +43,8 @@ public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem file
             Dockerfile: Existing(Path.Combine(directory, "Dockerfile")),
             OpencodeConfig: Existing(Path.Combine(directory, "opencode.json")),
             KeysDirectory: Existing(Path.Combine(directory, "keys")),
-            EnvFile: EnvFor(name));
+            EnvFile: EnvFor(name),
+            AgentsFile: Existing(Path.Combine(directory, "AGENTS.md")));
     }
 
     private IEnumerable<string> Roots =>

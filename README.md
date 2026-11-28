@@ -114,6 +114,7 @@ by the installer.
   Dockerfile        # optional: built as och-template-<name> and run instead of stock
   opencode.json     # optional: replaces your ~/.config/och/opencode.json mount
   keys/             # optional: replaces your ~/.config/och/keys mount
+  AGENTS.md         # optional: installed as the container's global AGENTS.md
 ```
 
 ```sh
@@ -131,6 +132,9 @@ cache and removes any stale container; **the volume (and your sessions) is kept*
 Template `opencode.json` and `keys/` *replace* the user-level ones rather than merging. A
 template `Dockerfile` is normally `FROM ghcr.io/anomalyco/opencode:latest` plus extra
 packages — the stock image is Alpine with no node/npm, so install what you need.
+
+A template's `AGENTS.md` is mounted read-only at `~/.config/opencode/AGENTS.md`, so it acts
+as global instructions for that project. The project's own `AGENTS.md` still loads too.
 
 ### Built-in `dotnet`
 

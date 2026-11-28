@@ -117,6 +117,7 @@ user templates in `$XDG_CONFIG_HOME/och/templates/<name>` (data dir wins on a cl
   template.json        # required: { "name", "description" }
   Dockerfile           # optional: built as och-template-<name>
   opencode.json        # optional: replaces the user-level mount
+  AGENTS.md            # optional: installed as the container's global AGENTS.md
   keys/                # optional: replaces the user-level keys mount
 ```
 
@@ -136,6 +137,8 @@ user templates in `$XDG_CONFIG_HOME/och/templates/<name>` (data dir wins on a cl
   skills are fetched from `Unity-Technologies/skills` at image build time.
 - A template's env file lives at `<config>/och/templates/<name>/.env` and replaces the
   global `secrets.env`, so Unity credentials stay per-template.
+- A template's `AGENTS.md` is mounted read-only as the container's global
+  `~/.config/opencode/AGENTS.md`.
 - The chosen template is persisted in `.och/config.json`. Passing a different `--template`
   prompts to switch; `--allow-template-switch` skips the prompt and non-interactive stdin
   refuses.

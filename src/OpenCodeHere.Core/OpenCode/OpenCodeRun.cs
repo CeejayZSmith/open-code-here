@@ -29,5 +29,8 @@ public sealed record OpenCodeRun
     /// </summary>
     public bool UseImageEntrypoint { get; init; }
 
+    /// <summary>Installed as the container's global <c>AGENTS.md</c> when set.</summary>
+    public string? AgentsFile { get; init; }
+
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
 }
