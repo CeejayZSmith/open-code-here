@@ -38,6 +38,15 @@ public static class BuiltInTemplates
             using var stream = typeof(BuiltInTemplates).Assembly.GetManifestResourceStream(name)!;
             using var reader = new StreamReader(stream);
             fileSystem.WriteAllText(destination, reader.ReadToEnd());
+
+            // Scripts shipped with a template must stay executable in the copy.
+            if (destination.EndsWith(".sh", StringComparison.Ordinal))
+            {
+                fileSystem.SetUnixFileMode(destination,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            }
         }
     }
 }

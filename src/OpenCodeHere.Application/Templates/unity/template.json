@@ -1,4 +1,4 @@
 {
   "name": "unity",
-  "description": "The stock opencode image; use for Unity projects."
+  "description": "opencode with the Unity CLI and Unity's official agent skills, for Unity projects."
 }
