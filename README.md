@@ -145,6 +145,33 @@ RUN apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/v3.23/
 `dotnet build`, `dotnet test`, and friends work as your own user; NuGet and SDK caches live
 in the project volume (`HOME=/och`), so they persist between runs.
 
+### Built-in `unity`
+
+`unity` builds a Ubuntu 24.04 image (the Unity CLI requires glibc, which the stock Alpine
+image lacks) containing the glibc opencode build, the Unity CLI, `xvfb`, and the libraries
+the Editor needs. The Editor itself is **not** baked in, since projects pin different
+versions — the agent installs the one from `ProjectSettings/ProjectVersion.txt` with
+`unity install <version>` and it persists in the project volume.
+
+Unity's official agent skills are copied from `Unity-Technologies/skills` when the image is
+built, then placed in the container's global skills directory on first run. Refresh them
+with `och rebuild`.
+
+Unity credentials go in a per-template env file, which replaces `secrets.env` for this
+project:
+
+```sh
+# ~/.config/och/templates/unity/.env
+UNITY_EMAIL=you@example.com
+UNITY_PASSWORD=...
+UNITY_SERIAL=...   # paid seats only; leave empty to try Unity Personal
+```
+
+The container tries to license Unity before opencode starts. Unity Personal cannot be
+activated via serial (that path is for paid seats) and its unattended activation is
+unsupported by Unity and can need re-activation; a failed activation only logs a warning
+and leaves opencode running.
+
 ## Isolation and security
 
 - **Per-project isolation.** Each project gets its own container (`och-<guid>`) and its own
