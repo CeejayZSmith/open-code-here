@@ -59,6 +59,7 @@ public sealed class Doctor
         var hostSources = run.Mounts
             .Where(m => m.Source is not null && !_runProject.IsOchConfigMount(m))
             .Select(m => Path.GetFullPath(m.Source!))
+            .Where(s => !IsInside(s, Path.Combine(_fs.DataDirectory, "och")))
             .ToList();
         var outside = hostSources.Where(s => !IsInside(s, projectDir)).ToList();
         checks.Add(outside.Count == 0
@@ -68,15 +69,22 @@ public sealed class Doctor
                     : $"{hostSources.Count} project path(s) mounted from the host (layout template)")
             : new DoctorCheck("host paths", false, "mounted from outside the project: " + string.Join(", ", outside)));
 
-        // 2. Containment: every project path that is not shared from the host must be a volume.
+        // 2. Containment: inside the project, every mount is either a shared project path or
+        //    och's own empty scratch dir (container-only) - never elsewhere on the host.
         var leaks = run.Mounts
-            .Where(m => IsInside(m.Target, Workspace))
-            .Where(m => m.Source is null ? m.VolumeName is null : !IsInside(Path.GetFullPath(m.Source), projectDir))
+            .Where(m => IsInside(m.Target, Workspace, allowRoot: false))
+            .Where(m => m.Source is null
+                ? m.VolumeName is null
+                : !IsInside(Path.GetFullPath(m.Source), projectDir)
+                  && !IsInside(Path.GetFullPath(m.Source), Path.Combine(_fs.DataDirectory, "och")))
             .Select(m => m.Target)
             .ToList();
         checks.Add(leaks.Count == 0
-            ? new DoctorCheck("containment", true, "project paths not shared with the host live in och volumes")
-            : new DoctorCheck("containment", false, "not backed by a named volume: " + string.Join(", ", leaks)));
+            ? new DoctorCheck("containment", true,
+                template.Project is null
+                    ? "the whole project is shared and nothing else"
+                    : "only the shared project paths come from the host; the rest is container-only")
+            : new DoctorCheck("containment", false, "not shared or container-only: " + string.Join(", ", leaks)));
 
         // 4. Persistence: named volumes must be scoped to this project's hash.
         var volumes = run.Mounts
@@ -105,10 +113,10 @@ public sealed class Doctor
         return Result<DoctorReport>.Ok(new DoctorReport(FailureKind.None, checks, run, projectDir));
     }
 
-    private static bool IsInside(string path, string directory)
+    private static bool IsInside(string path, string directory, bool allowRoot = true)
     {
         var normalized = directory.TrimEnd('/');
-        return path == normalized || path.StartsWith(normalized + "/", StringComparison.Ordinal);
+        return (allowRoot && path == normalized) || path.StartsWith(normalized + "/", StringComparison.Ordinal);
     }
 }
 

@@ -33,7 +33,7 @@ public static class Usage
           config templates NAME  open a template folder
           config FILE          open a specific file
           forget [DIR]         delete stored state for the project
-          doctor [DIR]         check the project is contained in Docker (changes nothing)
+          doctor [DIR] [--template NAME]   check the project is contained in Docker
           install [--prefix DIR] [--modify-path]  seed config/templates; optionally add to PATH
           uninstall            remove the binary (see --volumes, --purge)
           uninstall [DIR] --volumes  remove Docker resources for one project only

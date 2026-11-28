@@ -206,12 +206,37 @@ public static class CommandLine
 
     private static Command ParseDoctor(List<string> args)
     {
-        if (args.Count > 1)
+        string? directory = null;
+        string? template = null;
+        for (var i = 0; i < args.Count; i++)
         {
-            return new Command.Invalid("doctor takes at most one directory.");
+            switch (args[i])
+            {
+                case "-t" or "--template":
+                    if (!TryTake(args, ++i, out var t))
+                    {
+                        return new Command.Invalid($"'{args[i - 1]}' requires a template name.");
+                    }
+
+                    template = t;
+                    break;
+                default:
+                    if (args[i].StartsWith('-'))
+                    {
+                        return new Command.Invalid($"unknown argument '{args[i]}' for doctor.");
+                    }
+
+                    if (directory is not null)
+                    {
+                        return new Command.Invalid("doctor takes at most one directory.");
+                    }
+
+                    directory = args[i];
+                    break;
+            }
         }
 
-        return new Command.Doctor(args.Count == 1 ? args[0] : ".");
+        return new Command.Doctor(directory ?? ".", template);
     }
 
     private static bool TryTake(List<string> args, int index, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
