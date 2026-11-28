@@ -7,40 +7,22 @@
     "pinEnv": "OCH_UNITY_IMAGE"
   },
   "project": {
-    "isolateKnownToolOutput": true,
-    "synced": [
+    "manageGitIgnore": true,
+    "shared": [
       { "path": "Assets" },
       { "path": "Packages" },
       { "path": "ProjectSettings" },
-      { "path": "UserSettings" },
-      { "path": "ProjectVersion.txt", "type": "file" },
-      { "path": "README.md", "type": "file" },
-      { "path": "LICENSE.md", "type": "file" },
-      { "path": "CHANGELOG.md", "type": "file" },
-      { "path": "THIRD PARTY NOTICES.md", "type": "file" },
-      { "path": ".gitignore", "type": "file", "readonly": true },
-      { "path": ".gitattributes", "type": "file", "readonly": true }
+      { "path": "ProjectVersion.txt", "type": "file" }
     ],
     "private": [
-      { "path": "Library" },
-      { "path": "Logs" },
-      { "path": "Temp" },
-      { "path": "obj" },
-      { "path": "Build" },
-      { "path": "Builds" },
-      { "path": "MemoryCaptures" },
-      { "path": "Recordings" },
-      { "path": ".vs" },
-      { "path": ".idea" },
-      { "path": ".vscode" },
-      { "path": "*.csproj" },
-      { "path": "*.sln" },
-      { "path": "*.slnx" },
-      { "path": "*.pidb" },
-      { "path": "*.userprefs" },
-      { "path": "*.unityproj" },
-      { "path": "*.csproj.meta" },
-      { "path": "*.sln.meta" }
+      "Library",
+      "Temp",
+      "Logs",
+      "obj",
+      "Build",
+      "Builds",
+      "MemoryCaptures",
+      "Recordings"
     ]
   },
   "volumes": [

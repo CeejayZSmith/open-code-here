@@ -16,6 +16,7 @@ namespace Och.Application.Templates;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Template))]
 [JsonSerializable(typeof(ProjectState))]
+[JsonSerializable(typeof(ProjectLayout))]
 [JsonSerializable(typeof(List<ExternalMount>))]
 public sealed partial class OchJsonContext : JsonSerializerContext
 {

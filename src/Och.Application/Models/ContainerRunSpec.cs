@@ -62,6 +62,12 @@ public sealed record ContainerMount
 
     /// <summary>Create the host source directory if missing (host bind only).</summary>
     public bool Create { get; init; }
+
+    /// <summary>
+    /// Hand the host source to the container's run UID before the run (och-owned scratch
+    /// directories only: och created it, so it must be writable by the run user).
+    /// </summary>
+    public bool Chown { get; init; }
 }
 
 /// <summary>

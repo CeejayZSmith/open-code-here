@@ -179,13 +179,10 @@ public sealed class RunProject
     }
 
     /// <summary>
-    /// Project-layout mounts, shallowest first so deeper paths overlay their parents:
-    /// <list type="bullet">
-    /// <item>the project root is an och volume (build output stays in och);</item>
-    /// <item>every <see cref="ProjectSyncMount"/> is a host bind (read-write by default);</item>
-    /// <item>every <see cref="ProjectPrivateVolume"/> is an och named volume.</item>
-    /// </list>
-    /// Only listed sync paths are ever visible from the host project.
+    /// Project-layout mounts. The project root is one och volume; <see cref="ProjectLayout.Shared"/>
+    /// paths are host binds; <see cref="ProjectLayout.Private"/> paths are mounted from empty
+    /// host directories (created on demand), so the toolchain writes there without touching the
+    /// host project. Mounts are ordered shallowest-first.
     /// </summary>
     private void AddProjectLayout(List<ContainerMount> mounts, ProjectLayout layout, string projectDir, string home)
     {
@@ -194,26 +191,14 @@ public sealed class RunProject
             new() { VolumeName = ProjectIdentity.VolumeName(projectDir, "main"), Target = "/workspace/main" },
         };
 
-        foreach (var sync in layout.Synced)
+        var shared = new List<string>();
+        var sharedMounts = new List<ContainerMount>();
+        foreach (var entry in layout.Shared)
         {
-            if (ProjectDirectory.IsPattern(sync.Path))
-            {
-                // Project-root glob (e.g. *.csproj): mirror each matching file read-only.
-                foreach (var file in ProjectDirectory.ExpandFiles(_fs, projectDir, sync.Path))
-                {
-                    planned.Add(new ContainerMount
-                    {
-                        Source = file,
-                        Target = "/workspace/main/" + Path.GetFileName(file),
-                        Readonly = true,
-                    });
-                }
-
-                continue;
-            }
-
-            var source = ProjectDirectory.Resolve(projectDir, sync.Path, home);
-            var isFile = sync.Type == ProjectSyncType.File || (!_fs.DirectoryExists(source) && _fs.FileExists(source));
+            var relative = ProjectDirectory.Normalize(entry.Path);
+            var source = ProjectDirectory.Resolve(projectDir, entry.Path, home);
+            var isFile = entry.Type == ProjectSharedType.File ||
+                         (!_fs.DirectoryExists(source) && _fs.FileExists(source));
 
             // Optional files (ProjectVersion.txt, README.md, .gitignore, ...) are mounted only
             // when they exist; a missing bind source would otherwise become a directory.
@@ -222,51 +207,65 @@ public sealed class RunProject
                 continue;
             }
 
-            planned.Add(new ContainerMount
+            shared.Add(relative);
+            sharedMounts.Add(new ContainerMount
             {
                 Source = source,
-                Target = ProjectDirectory.ContainerPath(sync.Path),
-                Readonly = sync.Readonly,
+                Target = ProjectDirectory.ContainerPath(relative),
+                Readonly = entry.Readonly,
                 Create = !isFile,
             });
         }
 
-        foreach (var vol in layout.Private)
+        foreach (var privatePath in layout.Private)
         {
+            var relative = ProjectDirectory.Normalize(privatePath);
+            if (relative.Length == 0)
+            {
+                continue; // the project root itself is the volume, never container-only
+            }
+
+            // Shared mounts win: a path under a shared folder can't be excluded from it.
+            if (shared.Any(s => s == relative || relative.StartsWith(s + "/", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
             planned.Add(new ContainerMount
             {
-                VolumeName = ProjectIdentity.VolumeName(projectDir, "private-" + PrivateVolumeName(vol)),
-                Target = "/workspace/main/private/" + PrivateVolumeName(vol),
+                // Mounted from an empty host directory in och's data dir; the pipeline creates
+                // it and hands it to the run UID (see RunPipeline volume ownership).
+                Source = PrivateDirectory(projectDir, relative),
+                Target = ProjectDirectory.ContainerPath(relative),
+                Create = true,
+                Chown = true,
             });
         }
 
-        var byDepth = planned.OrderBy(m => m.Target.Count(c => c == '/')).ThenBy(m => m.Target, StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var mount in byDepth)
+        // Shared paths last, so a shared folder placed under a container-only path still
+        // overlays it (the reverse case is dropped above).
+        planned.AddRange(sharedMounts);
+
+        foreach (var mount in planned
+                     .OrderBy(m => m.Target.Count(c => c == '/'))
+                     .ThenBy(m => m.Target, StringComparer.Ordinal))
         {
-            if (seen.Add(mount.Target))
-            {
-                mounts.Add(mount);
-            }
+            mounts.Add(mount);
         }
     }
 
     /// <summary>
-    /// Stable, distinct folder/volume name for a private project path. Globs become readable
-    /// names (<c>*.csproj</c> -&gt; <c>glob-csproj</c>) so different patterns never collide.
+    /// Stable empty host directory for a container-only project path, under och's data dir
+    /// (<c>$XDG_DATA_HOME/och/projects/&lt;hash&gt;/private/&lt;name&gt;</c>).
     /// </summary>
-    public static string PrivateVolumeName(ProjectPrivateVolume vol)
-    {
-        if (vol.Name is { Length: > 0 } explicitName)
-        {
-            return explicitName;
-        }
-
-        return vol.Path.Trim().Trim('/')
-            .Replace("*", "glob-")
-            .Replace('.', '_')
-            .Replace(' ', '-');
-    }
+    private string PrivateDirectory(string projectDir, string relative) =>
+        Path.Combine(
+            _fs.DataDirectory,
+            "och",
+            "projects",
+            ProjectIdentity.Hash(projectDir),
+            "private",
+            ProjectDirectory.PrivateName(relative));
 
     private static void AddTemplateVolumes(List<ContainerMount> mounts, Template template, string projectDir)    {
         foreach (var volume in template.Volumes ?? [])

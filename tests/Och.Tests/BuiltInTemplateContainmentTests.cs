@@ -7,78 +7,74 @@ using Och.Tests.Fakes;
 namespace Och.Tests;
 
 /// <summary>
-/// Guards the containment promise for every shipped template: only the project dir comes
-/// from the host (outside och's own read-only config), and opencode's data/state/cache live
-/// on named volumes so a stop/start of och resumes the same environment.
+/// Guards the containment promise for every shipped template: only the project's shared paths
+/// come from the host (outside och's own read-only config), the project root is a volume, and
+/// opencode's data/state/cache live on named volumes so a stop/start resumes the same state.
 /// </summary>
 public sealed class BuiltInTemplateContainmentTests
 {
+    private static readonly string OchData = new FakeFileSystem().DataDirectory;
+
     public static IEnumerable<object[]> Templates() =>
         new[] { "full", "unity", "dotnet" }.Select(name => new object[] { name });
 
     private static Template Load(string name)
     {
-        var root = FindRepoRoot();
-        var file = Path.Combine(root, "templates", name, "template.json");
-        var template = JsonSerializer.Deserialize(
-            File.ReadAllText(file),
-            OchJsonContext.Default.Template)!;
+        var file = Path.Combine(FindRepoRoot(), "templates", name, "template.json");
+        var template = JsonSerializer.Deserialize(File.ReadAllText(file), OchJsonContext.Default.Template)!;
         return template with { Name = name, FolderPath = Path.GetDirectoryName(file) };
+    }
+
+    private static ContainerRunSpec Assemble(string name, string project = "/proj")
+    {
+        var fs = new FakeFileSystem();
+        fs.AddDirectory(project);
+        fs.AddDirectory(Path.Combine(project, "src"));
+        var options = new RunOptions { ProjectDir = project, TemplateName = name, Uid = 1000, Gid = 1000 };
+        return new RunProject(fs, new StubConfigStore(fs)).Assemble(Load(name), null, options, "img:1").Value;
     }
 
     [Theory]
     [MemberData(nameof(Templates))]
     public void OnlyTheProjectIsVisibleFromTheHost(string name)
     {
-        var fs = new FakeFileSystem();
-        fs.AddDirectory("/proj");
-        var spec = new RunProject(fs, new StubConfigStore(fs)).Assemble(Load(name), null, Options(), "img:1").Value;
+        var spec = Assemble(name);
 
-        var hostSources = spec.Mounts.Where(m => m.Source is not null).Select(m => m.Source!).ToList();
-        if (name == "unity")
+        foreach (var mount in spec.Mounts.Where(m => m.Source is not null))
         {
-            // Layout template: only listed paths under the project are shared.
-            Assert.All(hostSources, s => Assert.StartsWith("/proj/", s));
-        }
-        else
-        {
-            Assert.Equal(["/proj"], hostSources);
+            var source = mount.Source!;
+            var fromProject = source == "/proj" || source.StartsWith("/proj/", StringComparison.Ordinal);
+            var fromOchData = source.StartsWith(Path.Combine(OchData, "och", "projects"), StringComparison.Ordinal);
+            Assert.True(fromProject || fromOchData,
+                $"{name}: unexpected host path {source} -> {mount.Target}");
         }
     }
 
     [Theory]
     [MemberData(nameof(Templates))]
-    public void ProjectIsWritableAtWorkspaceMain(string name)
+    public void WorkspaceMainIsAVolume(string name)
     {
-        var fs = new FakeFileSystem();
-        fs.AddDirectory("/proj");
-        var spec = new RunProject(fs, new StubConfigStore(fs)).Assemble(Load(name), null, Options(), "img:1").Value;
+        var spec = Assemble(name);
 
+        // full/dotnet mount the whole project at /workspace/main (like the original `-v proj:/workspace/main`);
+        // layout templates use an och volume there instead.
         var main = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main");
-        if (name == "unity")
+        if (Load(name).Project is null)
         {
-            // Library/Temp/Logs live in an och volume under the project root.
-            Assert.Null(main.Source);
-            Assert.NotNull(main.VolumeName);
+            Assert.Equal("/proj", main.Source);
         }
         else
         {
-            Assert.Equal("/proj", main.Source);
-            Assert.False(main.Readonly);
+            Assert.Equal(ProjectIdentity.VolumeName("/proj", "main"), main.VolumeName);
+            Assert.Null(main.Source);
         }
-
-        Assert.All(
-            spec.Mounts.Where(m => m.Target.StartsWith("/workspace/main", StringComparison.Ordinal) && m.Source is not null),
-            m => Assert.False(m.Readonly));
     }
 
     [Theory]
     [MemberData(nameof(Templates))]
     public void OpencodeDataStateAndCacheAreNamedVolumes(string name)
     {
-        var fs = new FakeFileSystem();
-        fs.AddDirectory("/proj");
-        var spec = new RunProject(fs, new StubConfigStore(fs)).Assemble(Load(name), null, Options(), "img:1").Value;
+        var spec = Assemble(name);
 
         var volumes = spec.Mounts
             .Where(m => m.VolumeName is not null)
@@ -86,46 +82,43 @@ public sealed class BuiltInTemplateContainmentTests
             .ToList();
         Assert.All(volumes, v => Assert.StartsWith(ProjectIdentity.Hash("/proj"), v.Name["och-".Length..]));
 
-        if (name == "unity")
+        // full/dotnet name each target; unity's unity-home covers all of ~/.local.
+        if (Load(name).Project is not null)
         {
-            // unity's unity-home volume covers all of ~/.local in one go.
             return;
         }
 
-        foreach (var wanted in new[]
-                 {
-                     "/home/opencode/.local/share/opencode",
-                     "/home/opencode/.local/state",
-                     "/home/opencode/.cache",
-                 })
+        foreach (var wanted in new[] { "/home/opencode/.local/share/opencode", "/home/opencode/.local/state", "/home/opencode/.cache" })
         {
-            var owner = volumes.First(v => wanted == v.Target || wanted.StartsWith(v.Target.TrimEnd('/') + "/", StringComparison.Ordinal));
-            Assert.NotNull(owner.Name);
+            Assert.Contains(volumes, v => wanted == v.Target || wanted.StartsWith(v.Target.TrimEnd('/') + "/", StringComparison.Ordinal));
         }
     }
+
     [Theory]
     [MemberData(nameof(Templates))]
     public void VolumeNamesAreScopedPerProject(string name)
     {
-        var fs = new FakeFileSystem();
-        var sut = new RunProject(fs, new StubConfigStore(fs));
+        var a = Assemble(name, "/a").Mounts.Where(m => m.VolumeName is not null).Select(m => m.VolumeName!).ToHashSet();
+        var b = Assemble(name, "/b").Mounts.Where(m => m.VolumeName is not null).Select(m => m.VolumeName!).ToHashSet();
 
-        var a = sut.Assemble(Load(name), null, Options("/a"), "img:1").Value;
-        var b = sut.Assemble(Load(name), null, Options("/b"), "img:1").Value;
-
-        var volsA = a.Mounts.Where(m => m.VolumeName is not null).Select(m => m.VolumeName!).ToHashSet();
-        var volsB = b.Mounts.Where(m => m.VolumeName is not null).Select(m => m.VolumeName!).ToHashSet();
-        Assert.NotEmpty(volsA);
-        Assert.Empty(volsA.Intersect(volsB));
+        Assert.NotEmpty(a);
+        Assert.Empty(a.Intersect(b));
     }
 
-    private static RunOptions Options(string project = "/proj") => new()
+    [Fact]
+    public void UnitySharesOnlyTheUnityProjectFolders()
     {
-        ProjectDir = project,
-        TemplateName = "full",
-        Uid = 1000,
-        Gid = 1000,
-    };
+        var spec = Assemble("unity");
+        var shared = spec.Mounts
+            .Where(m => m.Source is not null && m.Source!.StartsWith("/proj/", StringComparison.Ordinal))
+            .Select(m => m.Target)
+            .OrderBy(t => t, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(
+            ["/workspace/main/Assets", "/workspace/main/Packages", "/workspace/main/ProjectSettings"],
+            shared);
+    }
 
     private static string FindRepoRoot()
     {

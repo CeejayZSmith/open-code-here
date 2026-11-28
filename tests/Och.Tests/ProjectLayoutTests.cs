@@ -5,16 +5,9 @@ using Och.Tests.Fakes;
 
 namespace Och.Tests;
 
-/// <summary>ProjectLayout templates keep everything but the listed paths out of the host.</summary>
+/// <summary>Shared paths are host binds; private paths are empty container-only dirs.</summary>
 public sealed class ProjectLayoutTests
 {
-    private static Template LayoutTemplate(ProjectLayout layout) => new()
-    {
-        Name = "unity",
-        Image = new TemplateImage { Base = "img:1" },
-        Project = layout,
-    };
-
     private static RunProject Create(out FakeFileSystem fs)
     {
         fs = new FakeFileSystem();
@@ -22,108 +15,112 @@ public sealed class ProjectLayoutTests
         return new RunProject(fs, new StubConfigStore(fs));
     }
 
-    private static RunOptions Options() => new()
+    private static Template Template(ProjectLayout layout) => new()
     {
-        ProjectDir = "/proj",
+        Name = "unity",
+        Image = new TemplateImage { Base = "img:1" },
+        Project = layout,
+    };
+
+    private static RunOptions Options(string project = "/proj") => new()
+    {
+        ProjectDir = project,
         TemplateName = "unity",
         Uid = 1000,
         Gid = 1000,
     };
 
     [Fact]
-    public void PrivateVolumesAreNamespacedAndLiveUnderPrivate()
+    public void PrivatePathsMapToEmptyHostDirs()
     {
         var sut = Create(out _);
-        var template = LayoutTemplate(new ProjectLayout
-        {
-            Private =
-            [
-                new ProjectPrivateVolume { Path = "Library" },
-                new ProjectPrivateVolume { Path = "UI Intensity", Name = "ui" },
-            ],
-        });
+        var spec = sut.Assemble(Template(new ProjectLayout { Private = ["Temp"] }), null, Options(), "img").Value;
 
-        var spec = sut.Assemble(template, null, Options(), "img").Value;
-
-        Assert.Equal(
-            ProjectIdentity.VolumeName("/proj", "private-Library"),
-            spec.Mounts.Single(m => m.Target == "/workspace/main/private/Library").VolumeName);
-        Assert.Equal(
-            ProjectIdentity.VolumeName("/proj", "private-ui"),
-            spec.Mounts.Single(m => m.Target == "/workspace/main/private/ui").VolumeName);
+        var temp = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/Temp");
+        Assert.True(temp.Create);
+        Assert.Null(temp.VolumeName);
+        Assert.EndsWith(Path.Combine("och", "projects", ProjectIdentity.Hash("/proj"), "private", "Temp"), temp.Source);
     }
 
     [Fact]
-    public void GlobSyncPathsAreMirroredReadOnly()
+    public void DashInProjectNameGivesAStablePrivateDirName()
     {
-        var sut = Create(out var fs);
-        fs.AddFile("/proj/MyGame.csproj");
-        fs.AddFile("/proj/MyGame.slnx");
-        fs.AddFile("/proj/notes.txt");
-
-        var template = LayoutTemplate(new ProjectLayout
-        {
-            Synced = [new ProjectSyncMount { Path = "*.csproj" }],
-        });
-
-        var spec = sut.Assemble(template, null, Options(), "img").Value;
-
-        var csproj = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/MyGame.csproj");
-        Assert.Equal("/proj/MyGame.csproj", csproj.Source);
-        Assert.True(csproj.Readonly);
-        Assert.DoesNotContain(spec.Mounts, m => m.Target.EndsWith("notes.txt", StringComparison.Ordinal));
+        Assert.Equal("My-Game-Temp", ProjectDirectory.PrivateName("./My Game/Temp/"));
     }
 
     [Fact]
-    public async Task PipelineCreatesLayoutVolumes()
+    public void SharedChildOfPrivatePath_IsMountedAfterIt()
+    {
+        var sut = Create(out _);
+        var layout = new ProjectLayout
+        {
+            Shared = [new ProjectSharedPath { Path = "Assets" }],
+            Private = ["Library"],
+        };
+
+        var spec = sut.Assemble(Template(layout), null, Options(), "img").Value;
+
+        var targets = spec.Mounts.Select(m => m.Target).ToList();
+        Assert.True(targets.IndexOf("/workspace/main/Library") > targets.IndexOf("/workspace/main/Assets"));
+    }
+
+    [Fact]
+    public async Task PipelineCreatesTheProjectVolume_NotPerPrivateVolumes()
     {
         var fs = new FakeFileSystem();
-        var template = LayoutTemplate(new ProjectLayout { Private = [new ProjectPrivateVolume { Path = "Library" }] });
+        fs.AddDirectory("/proj");
         var runtime = new FakeContainerRuntime();
         var pipe = new RunPipeline(runtime, new FakeImageRegistry(), fs, new RunProject(fs, new StubConfigStore(fs)));
 
-        await pipe.ExecuteAsync(template, null, Options(), allowPull: false);
+        await pipe.ExecuteAsync(Template(new ProjectLayout { Private = ["Library", "Temp"] }), null, Options(), allowPull: false);
 
-        Assert.Contains(ProjectIdentity.VolumeName("/proj", "private-Library"), runtime.Volumes);
+        Assert.Contains(ProjectIdentity.VolumeName("/proj", "main"), runtime.Volumes);
+        Assert.DoesNotContain(runtime.Volumes, v => v.Contains("private-"));
     }
 
     [Fact]
-    public async Task PipelineWritesGitIgnore_ForLayoutTemplates()
+    public async Task CleanExit_RemovesUnusedEmptyPrivateDirs()
     {
         var fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
-        fs.AddFile("/proj/.gitignore", "build/\n");
-        var template = LayoutTemplate(new ProjectLayout
-        {
-            ManageGitIgnore = true,
-            Private = [new ProjectPrivateVolume { Path = "Library" }, new ProjectPrivateVolume { Path = "obj" }],
-        });
         var pipe = new RunPipeline(new FakeContainerRuntime(), new FakeImageRegistry(), fs, new RunProject(fs, new StubConfigStore(fs)));
 
-        await pipe.ExecuteAsync(template, null, Options(), allowPull: false);
+        await pipe.ExecuteAsync(Template(new ProjectLayout { Private = ["Temp"] }), null, Options(), allowPull: false);
 
-        var text = fs.ReadAllText("/proj/.gitignore");
-        Assert.StartsWith("build/", text);
-        Assert.Contains("/Library", text);
-        Assert.Contains("/obj", text);
+        var temp = Path.Combine(fs.DataDirectory, "och", "projects", ProjectIdentity.Hash("/proj"), "private", "Temp");
+        Assert.False(fs.DirectoryExists(temp));
     }
 
     [Fact]
-    public async Task PipelineLeavesGitIgnoreAlone_ForLegacyTemplates()
+    public async Task CleanExit_KeepsPrivateDirsThatWereUsed()
     {
         var fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
-        var template = new Template
+        var pipe = new RunPipeline(new FakeContainerRuntime(), new FakeImageRegistry(), fs, new RunProject(fs, new StubConfigStore(fs)));
+        var layout = new ProjectLayout { Private = ["Temp"] };
+        var temp = Path.Combine(fs.DataDirectory, "och", "projects", ProjectIdentity.Hash("/proj"), "private", "Temp");
+
+        // Simulate the toolchain writing into the container-only dir during the run.
+        fs.AddDirectory(temp);
+        fs.AddFile(Path.Combine(temp, "cache.bin"));
+
+        await pipe.ExecuteAsync(Template(layout), null, Options(), allowPull: false);
+
+        Assert.True(fs.DirectoryExists(temp));
+    }
+
+    [Fact]
+    public void SharedFilesAreOptional()
+    {
+        var sut = Create(out _);
+        var layout = new ProjectLayout
         {
-            Name = "full",
-            Image = new TemplateImage { Base = "img:1" },
-            Mounts = [new TemplateMount { Source = "${PROJECT}", Target = "/workspace/main" }],
+            Shared = [new ProjectSharedPath { Path = "ProjectVersion.txt", Type = ProjectSharedType.File }],
         };
-        var pipe = new RunPipeline(new FakeContainerRuntime(), new FakeImageRegistry(), fs, new RunProject(fs, new StubConfigStore(fs)));
 
-        await pipe.ExecuteAsync(template, null, Options(), allowPull: false);
+        var spec = sut.Assemble(Template(layout), null, Options(), "img").Value;
 
-        Assert.False(fs.FileExists("/proj/.gitignore"));
+        Assert.DoesNotContain(spec.Mounts, m => m.Target == "/workspace/main/ProjectVersion.txt");
     }
 
     [Fact]
@@ -131,14 +128,13 @@ public sealed class ProjectLayoutTests
     {
         var fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
-        fs.AddFile("/proj/.gitignore", "build/\n/Library\n");
+        fs.AddFile("/proj/.gitignore", "build/\n/Temp\n");
 
-        var added = GitIgnore.EnsureEntries(fs, "/proj", ["/Library", "*.csproj"]);
+        var added = GitIgnore.EnsureEntries(fs, "/proj", ["/Temp", "*.pem"]);
 
         var lines = fs.ReadAllText("/proj/.gitignore").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(1, added);
-        Assert.Equal(1, lines.Count(l => l == "/Library"));
-        Assert.Contains("*.csproj", lines);
-        Assert.StartsWith("build/", fs.ReadAllText("/proj/.gitignore"));
+        Assert.Equal(1, lines.Count(l => l == "/Temp"));
+        Assert.Contains("*.pem", lines);
     }
 }

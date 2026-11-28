@@ -53,7 +53,7 @@ public sealed class SecretFilesTests
         {
             Name = "unity",
             Image = new TemplateImage { Base = "img:1" },
-            Project = new ProjectLayout { ManageGitIgnore = true, Private = [new ProjectPrivateVolume { Path = "Library" }] },
+            Project = new ProjectLayout { ManageGitIgnore = true, Private = ["Library"] },
         };
         var pipe = new RunPipeline(new FakeContainerRuntime(), new FakeImageRegistry(), fs, new RunProject(fs, new StubConfigStore(fs)));
 

@@ -6,34 +6,16 @@ using Och.Tests.Fakes;
 namespace Och.Tests;
 
 /// <summary>
-/// The unity template is self-contained: only the Unity project's source folders are shared
-/// with the host; Library/Temp/Logs and IDE/tool output stay in och volumes, so the host can
-/// open the project in the Unity Editor while the container builds.
+/// The unity template shares only the Unity project's own folders; Library/Temp/Logs etc. are
+/// container-only (empty host dirs), so the host can keep the project open in the Editor.
 /// </summary>
 public sealed class UnityTemplateMountTests
 {
-    private static readonly string[] ExpectedSynced =
-    [
-        "/workspace/main/Assets",
-        "/workspace/main/CHANGELOG.md",
-        "/workspace/main/LICENSE.md",
-        "/workspace/main/Packages",
-        "/workspace/main/ProjectSettings",
-        "/workspace/main/ProjectVersion.txt",
-        "/workspace/main/README.md",
-        "/workspace/main/UserSettings",
-    ];
-
     private static RunProject Create(out FakeFileSystem fs)
     {
         fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
-        // Every optional file exists in this fixture.
-        foreach (var f in new[] { "ProjectVersion.txt", "README.md", "LICENSE.md", "CHANGELOG.md", ".gitignore" })
-        {
-            fs.AddFile("/proj/" + f);
-        }
-
+        fs.AddFile("/proj/ProjectVersion.txt", "m_EditorVersion: 6000.0.23f1\n");
         return new RunProject(fs, new StubConfigStore(fs));
     }
 
@@ -44,23 +26,14 @@ public sealed class UnityTemplateMountTests
         Project = new ProjectLayout
         {
             ManageGitIgnore = true,
-            Synced =
+            Shared =
             [
-                new ProjectSyncMount { Path = "Assets" },
-                new ProjectSyncMount { Path = "Packages" },
-                new ProjectSyncMount { Path = "ProjectSettings" },
-                new ProjectSyncMount { Path = "UserSettings" },
-                new ProjectSyncMount { Path = "ProjectVersion.txt", Type = ProjectSyncType.File },
-                new ProjectSyncMount { Path = "README.md", Type = ProjectSyncType.File },
-                new ProjectSyncMount { Path = "LICENSE.md", Type = ProjectSyncType.File },
-                new ProjectSyncMount { Path = "CHANGELOG.md", Type = ProjectSyncType.File },
-                new ProjectSyncMount { Path = ".gitignore", Type = ProjectSyncType.File, Readonly = true },
+                new ProjectSharedPath { Path = "Assets" },
+                new ProjectSharedPath { Path = "Packages" },
+                new ProjectSharedPath { Path = "ProjectSettings" },
+                new ProjectSharedPath { Path = "ProjectVersion.txt", Type = ProjectSharedType.File },
             ],
-            Private =
-            [
-                new ProjectPrivateVolume { Path = "Library" },
-                new ProjectPrivateVolume { Path = "obj" },
-            ],
+            Private = ["Library", "Temp", "Logs", "obj", "Build", "Builds"],
         },
     };
 
@@ -73,28 +46,7 @@ public sealed class UnityTemplateMountTests
     };
 
     [Fact]
-    public void OnlySyncedPathsComeFromTheHost()
-    {
-        var sut = Create(out _);
-        var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
-
-        var hostSources = spec.Mounts
-            .Where(m => m.Source is not null)
-            .Select(m => (Source: m.Source!, m.Target))
-            .ToList();
-
-        Assert.DoesNotContain(hostSources, s => s.Source == "/proj");
-        Assert.All(hostSources, s => Assert.StartsWith("/proj/", s.Source));
-        Assert.Equal(
-            [".gitignore", "Assets", "CHANGELOG.md", "LICENSE.md", "Packages", "ProjectSettings", "ProjectVersion.txt", "README.md", "UserSettings"],
-            hostSources
-                .Select(s => s.Target["/workspace/main/".Length..])
-                .OrderBy(t => t, StringComparer.Ordinal)
-                .ToArray());
-    }
-
-    [Fact]
-    public void WorkspaceMainIsAVolume_NotTheProject()
+    public void ProjectRootIsOneVolume()
     {
         var sut = Create(out _);
         var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
@@ -105,28 +57,52 @@ public sealed class UnityTemplateMountTests
     }
 
     [Fact]
-    public void LibraryIsAPrivateVolume()
+    public void OnlyTheUnityProjectFoldersComeFromTheHost()
     {
         var sut = Create(out _);
         var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
 
-        var library = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/private/Library");
-        Assert.Equal(ProjectIdentity.VolumeName("/proj", "private-Library"), library.VolumeName);
-        Assert.Null(library.Source);
+        var host = spec.Mounts
+            .Where(m => m.Source is not null && m.Source!.StartsWith("/proj/", StringComparison.Ordinal))
+            .Select(m => (m.Source!, m.Target))
+            .OrderBy(s => s.Target, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(
+            [
+                ("/proj/Assets", "/workspace/main/Assets"),
+                ("/proj/Packages", "/workspace/main/Packages"),
+                ("/proj/ProjectSettings", "/workspace/main/ProjectSettings"),
+                ("/proj/ProjectVersion.txt", "/workspace/main/ProjectVersion.txt"),
+            ],
+            host.Select(h => (h.Item1, h.Item2)).ToList());
     }
 
     [Fact]
-    public void SyncedFoldersAreWritable_ExceptGitignore()
+    public void PrivateFoldersAreEmptyHostDirsUnderOchData()
     {
         var sut = Create(out _);
         var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
 
-        Assert.False(Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/Assets").Readonly);
-        Assert.True(Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/.gitignore").Readonly);
+        var library = Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/Library");
+        Assert.Null(library.VolumeName);
+        Assert.True(library.Create);
+        Assert.StartsWith(Path.Combine(fs_data, "och", "projects"), library.Source);
+        Assert.NotEqual("/proj/Library", library.Source);
     }
 
     [Fact]
-    public void ShallowestMountsComeFirst_SoChildrenOverlayTheRoot()
+    public void SharedAndPrivatePathsDoNotOverlap()
+    {
+        var sut = Create(out _);
+        var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
+
+        var targets = spec.Mounts.Select(m => m.Target).ToList();
+        Assert.Equal(targets.Count, targets.Distinct().Count());
+    }
+
+    [Fact]
+    public void MountsAreOrderedShallowestFirst()
     {
         var sut = Create(out _);
         var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
@@ -139,19 +115,7 @@ public sealed class UnityTemplateMountTests
     }
 
     [Fact]
-    public void MissingSyncedFolders_AreCreatedOnHost_ButMissingFilesAreSkipped()
-    {
-        var sut = Create(out _);
-        var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
-
-        var directories = spec.Mounts.Where(m => m.Source is not null && !m.Target.EndsWith(".md", StringComparison.Ordinal)
-            && !m.Target.EndsWith(".txt", StringComparison.Ordinal) && !m.Target.EndsWith("ignore", StringComparison.Ordinal));
-        Assert.All(directories, m => Assert.True(m.Create));
-        Assert.DoesNotContain(spec.Mounts, m => m.Target == "/workspace/main/THIRD PARTY NOTICES.md");
-    }
-
-    [Fact]
-    public void OptionalMissingFile_IsNotMounted()
+    public void MissingProjectVersionFileIsNotMounted()
     {
         var fs = new FakeFileSystem();
         fs.AddDirectory("/proj");
@@ -162,4 +126,6 @@ public sealed class UnityTemplateMountTests
         Assert.DoesNotContain(spec.Mounts, m => m.Target == "/workspace/main/ProjectVersion.txt");
         Assert.Contains(spec.Mounts, m => m.Target == "/workspace/main/Assets" && m.Create);
     }
+
+    private static readonly string fs_data = new FakeFileSystem().DataDirectory;
 }
