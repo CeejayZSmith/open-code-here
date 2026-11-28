@@ -76,7 +76,7 @@ public sealed class OpenCodeRunner(
         bool rebuild,
         CancellationToken cancellationToken)
     {
-        var run = await PrepareAsync(directory, template, allowSwitch, noCache: rebuild, cancellationToken);
+        var run = await PrepareAsync(directory, template, allowSwitch, cancellationToken);
         if (!run.IsSuccess)
         {
             return run.Failure!.Value;
@@ -117,7 +117,7 @@ public sealed class OpenCodeRunner(
     /// </summary>
     public async Task<Result<int>> DestroyAsync(string? directory, bool removeVolumes, CancellationToken cancellationToken)
     {
-        var run = await PrepareAsync(directory, template: null, allowSwitch: false, noCache: false, cancellationToken);
+        var run = await PrepareAsync(directory, template: null, allowSwitch: false, cancellationToken);
         if (!run.IsSuccess)
         {
             return run.Failure!.Value;
@@ -152,7 +152,6 @@ public sealed class OpenCodeRunner(
         string? directory,
         string? template,
         bool allowSwitch,
-        bool noCache,
         CancellationToken cancellationToken)
     {
         var projectDirectory = ResolveDirectory(directory);
@@ -181,7 +180,7 @@ public sealed class OpenCodeRunner(
         var resolved = selected.Value is null ? null : templates.Find(selected.Value)!;
         var image = resolved is null
             ? Result<string?>.Ok(null)
-            : await images.EnsureImageAsync(resolved, noCache, cancellationToken);
+            : await images.EnsureImageAsync(resolved, cancellationToken);
 
         if (!image.IsSuccess)
         {

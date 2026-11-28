@@ -97,11 +97,11 @@ internal sealed class FakeTemplates : ITemplateStore
 
 internal sealed class FakeImageBuilder : ITemplateImageBuilder
 {
-    public List<(string Name, bool NoCache)> Calls { get; } = [];
+    public List<string> Calls { get; } = [];
 
-    public Task<Result<string?>> EnsureImageAsync(Template templateToBuild, bool noCache, CancellationToken cancellationToken)
+    public Task<Result<string?>> EnsureImageAsync(Template templateToBuild, CancellationToken cancellationToken)
     {
-        Calls.Add((templateToBuild.Name, noCache));
+        Calls.Add(templateToBuild.Name);
         return Task.FromResult(templateToBuild.Dockerfile is null
             ? Result<string?>.Ok(null)
             : Result<string?>.Ok(templateToBuild.ImageTag));

@@ -3,15 +3,19 @@
 # license Unity, then hand over to opencode.
 set -uo pipefail
 
-# Skills were baked into /opt/och/skills. Copy them into the global skills dir
-# once per project volume (fast no-op afterwards, and re-copied after a rebuild).
+# Skills are baked into /opt/och/skills. Copy them into opencode's global skills
+# directory so they survive into the project volume. A marker keyed on the
+# baked content means a rebuilt image re-copies, while a plain run is a no-op.
 skills_src="/opt/och/skills"
 skills_dst="${HOME}/.config/opencode/skills"
-if [ -d "$skills_src" ] && [ ! -f "${skills_dst}/.version" ]; then
-  rm -rf "$skills_dst"
-  mkdir -p "$(dirname "$skills_dst")"
-  cp -R "$skills_src" "$skills_dst"
-  touch "${skills_dst}/.version"
+if [ -d "$skills_src" ]; then
+  stamp="$(find "$skills_src" -type f -name SKILL.md -exec cat {} + | sha256sum | cut -d' ' -f1)"
+  if [ "$(cat "${skills_dst}/.stamp" 2>/dev/null)" != "$stamp" ]; then
+    rm -rf "$skills_dst"
+    mkdir -p "$skills_dst"
+    cp -R "$skills_src"/. "$skills_dst"/
+    printf '%s\n' "$stamp" > "${skills_dst}/.stamp"
+  fi
 fi
 
 # Unity Personal cannot be activated headless via serial; the serial path is for

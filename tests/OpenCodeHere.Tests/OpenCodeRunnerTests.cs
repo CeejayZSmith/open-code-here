@@ -185,7 +185,7 @@ public sealed class OpenCodeRunnerTests
         await Run(template: "dotnet");
 
         Assert.Equal("och-template-dotnet", _runtime.Ran!.Image);
-        Assert.Equal(("dotnet", false), Assert.Single(_images.Calls));
+        Assert.Equal("dotnet", Assert.Single(_images.Calls));
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class OpenCodeRunnerTests
 
         await Runner().RebuildAsync("/project", "dotnet", false, false, CancellationToken.None);
 
-        Assert.Equal(("dotnet", true), Assert.Single(_images.Calls));
+        Assert.Equal("dotnet", Assert.Single(_images.Calls));
         Assert.Equal(1, _runtime.RemoveCount);
         Assert.NotNull(_runtime.Ran);
     }
