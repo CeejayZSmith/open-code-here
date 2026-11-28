@@ -1,5 +1,7 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Och.Application.Abstractions;
 
 namespace Och.Infrastructure.Seeding;
@@ -14,6 +16,9 @@ public sealed class EmbeddedResourceSeeder
 {
     private const string TemplatesPrefix = "templates/";
     private const string SecretsResource = "secrets.example.env";
+
+    /// <summary>Records the hashes shipped by the last install (built-in files only).</summary>
+    private const string ManifestFile = "builtins.json";
 
     private readonly IFileSystem _fs;
     private readonly Assembly _assembly;
@@ -53,6 +58,14 @@ public sealed class EmbeddedResourceSeeder
                     skipped.Add(target);
                     continue;
                 }
+
+                // A template the user edited (i.e. not what the previous built-in shipped)
+                // is theirs: never overwrite it, so upgrades can't clobber user templates.
+                if (IsUserEdited(configDirectory, relative, _fs.ReadAllText(target)))
+                {
+                    skipped.Add(target);
+                    continue;
+                }
             }
 
             _fs.EnsureDirectory(Path.GetDirectoryName(target)!);
@@ -61,8 +74,50 @@ public sealed class EmbeddedResourceSeeder
         }
 
         _fs.EnsureDirectory(Path.Combine(configDirectory, "keys"));
+
+        // Record what this binary shipped so a later upgrade can tell a pristine built-in
+        // from a user edit.
+        var manifest = readManifest(configDirectory) ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (relative, content) in ReadEmbedded())
+        {
+            manifest[relative] = ContentHash(content);
+        }
+
+        _fs.WriteAllTextAtomic(
+            Path.Combine(configDirectory, ManifestFile),
+            JsonSerializer.Serialize(manifest, BuiltinManifestJsonContext.Default.DictionaryStringString));
         return new SeedReport(created, skipped);
     }
+
+    /// <summary>True when the file on disk matches neither current nor previously shipped content.</summary>
+    private bool IsUserEdited(string configDirectory, string relative, string actual)
+    {
+        var manifest = readManifest(configDirectory);
+        return manifest is null
+            || !manifest.TryGetValue(relative, out var shipped)
+            || (!string.Equals(shipped, ContentHash(actual), StringComparison.Ordinal));
+    }
+
+    private Dictionary<string, string>? readManifest(string configDirectory)
+    {
+        var path = Path.Combine(configDirectory, ManifestFile);
+        if (!_fs.FileExists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(_fs.ReadAllText(path), BuiltinManifestJsonContext.Default.DictionaryStringString);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string ContentHash(string content) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
 
     /// <summary>Enumerate (relative path, content) for embedded templates and the secrets example.</summary>
     public IReadOnlyList<(string Path, string Content)> ReadEmbedded()
