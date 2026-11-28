@@ -128,11 +128,21 @@ public sealed class RunPipeline
             }
         }
 
-        // 3c. keep tool output out of version control (layout templates only).
+        // 4c. och-owned scratch dirs (container-only project paths) must be writable by the
+        // run UID; they are created read-only-created by the host, so chown them once.
+        foreach (var mount in baseSpec.Mounts)
+        {
+            if (mount.Chown && mount.Source is { } src)
+            {
+                await _runtime.RunOneShotAsync(RootChownSpec(baseSpec, src, mount.Target, options), ct);
+            }
+        }
+
+        // 3c. keep container-only output out of version control (layout templates only).
         if (template.Project is { ManageGitIgnore: true } layout)
         {
             var ignore = layout.Private
-                .Select(v => "/" + v.Path.Trim().TrimStart('/'))
+                .Select(v => "/" + ProjectDirectory.Normalize(v))
                 .Concat(SecretFiles.IgnoreGlobs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -183,10 +193,26 @@ public sealed class RunPipeline
             return outcome.Add("run", StepOutcome.Failed(run.Error!, run.FailureKind));
         }
 
+        var succeeded = run.Value == 0;
         outcome.Add("run",
-            run.Value == 0
+            succeeded
                 ? StepOutcome.Done()
                 : StepOutcome.Failed($"opencode exited with code {run.Value}"));
+
+        // 9. a clean exit leaves no files on the host: drop container-only directories that
+        // were never written to (a tool that did use them keeps them for the next run).
+        if (succeeded && template.Project is not null)
+        {
+            foreach (var mount in baseSpec.Mounts.Where(m => m.Create && m.Source is not null))
+            {
+                if (_fs.DirectoryExists(mount.Source!)
+                    && !_fs.EnumerateFiles(mount.Source!).Any()
+                    && !_fs.EnumerateDirectories(mount.Source!).Any())
+                {
+                    _fs.Delete(mount.Source!);
+                }
+            }
+        }
 
         return outcome;
     }
@@ -224,7 +250,7 @@ public sealed class RunPipeline
         }
     }
 
-    /// <summary>Every named volume a run needs: template volumes plus project-layout volumes.</summary>
+    /// <summary>Every named volume a run needs.</summary>
     private static List<(string VolumeName, string Target)> AllVolumeNames(Template template, string projectDir)
     {
         var result = new List<(string, string)>();
@@ -233,13 +259,9 @@ public sealed class RunPipeline
             result.Add((ProjectIdentity.VolumeName(projectDir, volume.Name), volume.Target));
         }
 
-        if (template.Project is { } layout)
+        if (template.Project is not null)
         {
-            foreach (var vol in layout.Private)
-            {
-                var name = "private-" + RunProject.PrivateVolumeName(vol);
-                result.Add((ProjectIdentity.VolumeName(projectDir, name), "/workspace/main/private/" + RunProject.PrivateVolumeName(vol)));
-            }
+            result.Add((ProjectIdentity.VolumeName(projectDir, "main"), "/workspace/main"));
         }
 
         return result;
@@ -275,6 +297,21 @@ public sealed class RunPipeline
 
         return warnings;
     }
+
+
+    /// <summary>Root one-shot that chowns an och-owned scratch directory to the run UID.</summary>
+    private static ContainerRunSpec RootChownSpec(ContainerRunSpec spec, string hostSource, string target, RunOptions options) =>
+        spec with
+        {
+            Uid = 0,
+            Gid = 0,
+            Interactive = false,
+            Name = null,
+            Mounts = [new ContainerMount { Source = hostSource, Target = target }],
+            EnvFile = null,
+            Environment = null,
+            Command = ["sh", "-c", $"chown -R {options.Uid}:{options.Gid} {target}"],
+        };
 
     private async Task<StepOutcome> RunSetupStepsAsync(
         Template template,
