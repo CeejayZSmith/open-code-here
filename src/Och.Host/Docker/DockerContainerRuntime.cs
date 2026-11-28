@@ -28,13 +28,6 @@ public sealed class DockerContainerRuntime : IContainerRuntime
     public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
         Task.Run(() => ProcessRunner.Run(DockerArgvBuilder.Run(run), inheritTerminal: true).ExitCode, cancellationToken);
 
-    public Task<string?> CaptureLatestSessionAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
-        Task.Run<string?>(() =>
-        {
-            var result = ProcessRunner.Run(DockerArgvBuilder.ListSessions(run));
-            return result.ExitCode == 0 ? OpenCodeRunner.ParseSessionId(result.StdOut) : null;
-        }, cancellationToken);
-
     private static bool DockerAvailable()
     {
         try

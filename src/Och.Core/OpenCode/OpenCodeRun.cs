@@ -21,9 +21,6 @@ public sealed record OpenCodeRun
 
     public required int Gid { get; init; }
 
-    /// <summary>Resume this session when set.</summary>
-    public string? SessionId { get; init; }
-
     public required SecretInputs Secrets { get; init; }
 
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();

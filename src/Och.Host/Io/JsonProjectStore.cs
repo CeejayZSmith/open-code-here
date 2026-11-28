@@ -6,7 +6,7 @@ using Och.Core.Results;
 
 namespace Och.Host.Io;
 
-/// <summary>Owns a project's <c>.och/</c> directory: <c>.gitignore</c>, <c>config.json</c>, <c>state.json</c>.</summary>
+/// <summary>Owns a project's <c>.och/</c> directory: <c>.gitignore</c> and <c>config.json</c>.</summary>
 public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore
 {
     private const string DirectoryName = ".och";
@@ -29,30 +29,11 @@ public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore
                 ProjectConfigJsonContext.Default.ProjectConfig,
                 () => new ProjectConfig { ProjectId = ProjectId.New() });
 
-            var state = LoadOrCreate(Path.Combine(directory, "state.json"),
-                ProjectStateJsonContext.Default.ProjectState,
-                () => new ProjectState());
-
-            return Result<Project>.Ok(new Project(projectDirectory, config, state));
+            return Result<Project>.Ok(new Project(projectDirectory, config));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return Failure.Generic($"could not prepare {directory}: {exception.Message}");
-        }
-    }
-
-    public Result<bool> SaveState(Project project, ProjectState state)
-    {
-        var path = Path.Combine(project.Directory, DirectoryName, "state.json");
-
-        try
-        {
-            fileSystem.WriteAllText(path, JsonSerializer.Serialize(state, ProjectStateJsonContext.Default.ProjectState));
-            return Result<bool>.Ok(true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return Failure.Generic($"could not write {path}: {exception.Message}");
         }
     }
 

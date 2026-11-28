@@ -11,7 +11,6 @@ public readonly record struct Failure(FailureKind Kind, string Message)
     public static Failure Generic(string message) => new(FailureKind.Generic, message);
 }
 
-[SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Factory methods on Result<T> are idiomatic.")]
 public sealed class Result<T>
 {
     private Result(T? value, Failure? failure)
@@ -26,9 +25,13 @@ public sealed class Result<T>
 
     public bool IsSuccess => Failure is null;
 
+    [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Factory methods on Result<T> are idiomatic.")]
     public static Result<T> Ok(T value) => new(value, null);
 
+    [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Factory methods on Result<T> are idiomatic.")]
     public static Result<T> Fail(Failure failure) => new(default, failure);
+
+    public static implicit operator Result<T>(T value) => Ok(value);
 
     public static implicit operator Result<T>(Failure failure) => Fail(failure);
 }

@@ -29,12 +29,9 @@ var cli = CliApplication.Create("och", "open-code-here: opencode in a per-projec
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
         .WithArgument("project directory (default: current)")
-        .WithFlag("new", "start a fresh session")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
-            new RunCommand(runner).ExecuteAsync(
-                new RunArgs(parsed.Positional, parsed.IsSet("new"), parsed.IsSet("dry-run")),
-                context)))
+            new RunCommand(runner).ExecuteAsync(new RunArgs(parsed.Positional, parsed.IsSet("dry-run")), context)))
     .Add(VersionCommand.Create());
 
 using var cancellation = new CancellationTokenSource();

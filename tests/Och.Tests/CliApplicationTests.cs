@@ -9,11 +9,10 @@ public sealed class CliApplicationTests
             .Add(CommandBuilder.Create("run", "Run")
                 .AsDefault()
                 .WithArgument("directory")
-                .WithFlag("new", "new session")
                 .WithFlag("dry-run", "dry run")
                 .WithHandler((parsed, _) =>
                 {
-                    runs.Add(new RunArgs(parsed.Positional, parsed.IsSet("new"), parsed.IsSet("dry-run")));
+                    runs.Add(new RunArgs(parsed.Positional, parsed.IsSet("dry-run")));
                     return ValueTask.FromResult(CliApplication.Success);
                 }));
 
@@ -31,7 +30,7 @@ public sealed class CliApplicationTests
         var (code, _, runs) = await Run();
 
         Assert.Equal(0, code);
-        Assert.Equal(new RunArgs(null, false, false), Assert.Single(runs));
+        Assert.Equal(new RunArgs(null, false), Assert.Single(runs));
     }
 
     [Fact]
@@ -45,9 +44,9 @@ public sealed class CliApplicationTests
     [Fact]
     public async Task Flags_BeforeDirectory_AreParsed()
     {
-        var (_, _, runs) = await Run("--new", "--dry-run", "/code/project");
+        var (_, _, runs) = await Run("--dry-run", "/code/project");
 
-        Assert.Equal(new RunArgs("/code/project", true, true), Assert.Single(runs));
+        Assert.Equal(new RunArgs("/code/project", true), Assert.Single(runs));
     }
 
     [Fact]

@@ -11,8 +11,8 @@ och                 # run opencode for the current directory
 och ~/code/project  # run opencode for a specific directory, from anywhere
 ```
 
-Run it again and it **resumes the last session**. The project directory is mounted
-read-write; nothing else on the host is.
+Run it again and it opens a fresh session in the same container and volume. The project
+directory is mounted read-write; nothing else on the host is.
 
 Built from scratch on .NET 10. Greenfield: no compatibility with the previous
 implementation is required.
@@ -24,7 +24,8 @@ implementation is required.
 - **One command, no setup.** `och` creates what it needs in `.och/` on first run.
 - **Per-project isolation.** Each project directory gets its own container and its own
   Docker volume. Two projects can run at the same time; they never share data.
-- **Sessions resume.** The last opencode session id is remembered per project.
+- **Sessions persist in the container's volume.** `och` does not track session ids; switch
+  back to a session from inside opencode.
 - **Your opencode config and secrets load automatically**, so models, providers, and API
   keys work without per-run flags.
 - **Never run as root.** Containers run as the host UID/GID.
@@ -78,7 +79,6 @@ environment state. `och` writes `.och/.gitignore` containing `*`.
 <project>/.och/
   .gitignore     # "*"
   config.json    # slow-changing project settings
-  state.json     # changes every run
 ```
 
 ### `config.json`
@@ -92,24 +92,15 @@ environment state. `och` writes `.och/.gitignore` containing `*`.
 
 - `projectId` is a random GUID generated once, on first run, and never regenerated.
 - It is machine-local: another machine running `och` on the same checkout gets its own
-  `.och/` and therefore its own container and volume. Session ids are never carried
-  between machines.
+  `.och/` and therefore its own container and volume.
 - Designed to grow: `template` / `image` overrides will live here.
 
-### `state.json`
+`och` is write-only towards `.och/` on first run; it never needs to write back after that,
+so nothing depends on opencode exiting cleanly. Sessions are not remembered — switch back
+to one from inside opencode.
 
-```jsonc
-{
-  "version": 1,
-  "lastSession": "ses_..."
-}
-```
-
-- `lastSession` is `null` until a session has been recorded.
-- Only machine-specific, frequently-changing values go here, so `config.json` stays quiet.
-
-Both files are loaded and saved through a single `IProjectStore` port; JSON uses
-source-generated serializers so NativeAOT stays an option later.
+The file is loaded and created through a single `IProjectStore` port; JSON uses a
+source-generated serializer so NativeAOT stays an option later.
 
 ---
 
@@ -182,8 +173,7 @@ An explicit `och config` command to open these in `$EDITOR` is a later addition.
 ## Commands
 
 ```
-och [DIR]        run opencode (current directory if omitted); resumes the last session
-och --new        start a fresh session
+och [DIR]        run opencode (current directory if omitted)
 och --dry-run    print the docker command that would run, and exit
 och version      print version
 och help         print help
@@ -217,7 +207,7 @@ public interface ICliCommand<in TArgs>
     ValueTask<int> ExecuteAsync(TArgs args, CommandContext context);
 }
 
-public sealed record RunArgs(string ProjectDirectory, bool NewSession, bool DryRun) : CliArgs;
+public sealed record RunArgs(string? ProjectDirectory, bool DryRun);
 ```
 
 ### Building the application
@@ -226,34 +216,32 @@ public sealed record RunArgs(string ProjectDirectory, bool NewSession, bool DryR
 var cli = CliApplication.Create("och", "open-code-here")
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
-        .WithArgument("dir", "project directory (default: current)", s => s)
-        .WithFlag("new", "start a fresh session")
+        .WithArgument("project directory (default: current)")
         .WithFlag("dry-run", "print the docker command and exit")
-        .WithTypedHandler<RunArgs>((args, ctx) => new RunCommand(runner).ExecuteAsync(args, ctx)))
-    .Add(versionCommand)
-    .Add(helpCommand);
+        .WithHandler((parsed, ctx) => new RunCommand(runner).ExecuteAsync(
+            new RunArgs(parsed.Positional, parsed.IsSet("dry-run")), ctx)))
+    .Add(VersionCommand.Create());
 
-return await cli.RunAsync(args);
+return await cli.RunAsync(args, context);
 ```
 
-- `WithTypedHandler<T>` maps parsed arguments, options, and flags onto a `TArgs` record.
-- A function handler is equally valid: `.WithHandler((parsed, ctx) => ...)`.
+- A function handler is `.WithHandler((parsed, ctx) => ...)`; commands set their own args from
+  `ParsedArgs` (`Positional`, `IsSet(flag)`), so there is no reflection or binding magic.
 - `ICliCommand<TArgs>` exists for commands that deserve a class (any real use case).
 - `AsDefault()` makes `och` and `och DIR` route to it.
 - `ICliWriter` abstracts stdout/stderr so commands are pure and testable.
-- Unknown commands or options produce a usage error (exit 2).
+- Unknown options produce a usage error (exit 2).
 
 ### Command implementations
 
 ```text
 Och.Cli/
-  CliApplication.cs
-  CommandBuilder.cs
-  CommandContext.cs / ICliCommand.cs / ParsedArgs.cs / ICliWriter.cs / CliWriter.cs
-  Commands/RunCommand.cs          (class)
-  Commands/VersionCommand.cs      (function)
-  Commands/HelpCommand.cs         (generated from the builder)
-  Help/Usage.cs
+  CliApplication.cs             routing, help, error → exit code
+  CommandBuilder.cs             one command: flags, argument, parsing, usage
+  CommandContext.cs             CommandContext + ICliCommand<TArgs>
+  ParsedArgs.cs / UsageException.cs / ExitCodes.cs / CliWriter.cs
+  Commands/RunCommand.cs        (class)
+  Commands/VersionCommand.cs    (function)
 ```
 
 ---
@@ -265,20 +253,16 @@ Och.Core/
   Projects/
     ProjectId.cs            random GUID; container + volume names
     ProjectConfig.cs        .och/config.json
-    ProjectState.cs         .och/state.json
-    IProjectStore.cs        load / create / save; owns .och/ lifecycle
-  Sessions/
-    SessionResolver.cs      explicit -> stored -> new
+    Project.cs              project directory + config
+    IProjectStore.cs        load / create; owns .och/ lifecycle
   OpenCode/
     OpenCodeRun.cs          everything needed to run one opencode session
     OpenCodeRunner.cs       use case
     IContainerRuntime.cs    port
   Config/
-    IOchConfigStore.cs      paths + bootstrap of ~/.config/och
-    SecretInputs.cs         resolved config file, keys dir, secrets.env
+    IOchConfigStore.cs      paths + bootstrap of ~/.config/och, SecretInputs
   Abstractions/
-    IFileSystem.cs
-    IClock.cs
+    IFileSystem.cs, IEnvironment.cs, ICliWriter.cs
   Results/
     Result.cs, FailureKind.cs
 ```
@@ -294,10 +278,11 @@ public sealed record OpenCodeRun
     public required string VolumeName { get; init; }         // och-<guid>-data
     public required int Uid { get; init; }
     public required int Gid { get; init; }
-    public string HomeDirectory { get; init; } = "/och";
-    public string? SessionId { get; init; }                  // resume when set
     public required SecretInputs Secrets { get; init; }
     public IReadOnlyDictionary<string, string> Environment { get; init; } = ...; // TERM, etc.
+
+    public const string HomeDirectory = "/och";
+    public const string WorkspaceDirectory = "/workspace";
 }
 ```
 
@@ -309,25 +294,12 @@ contained change.
 ```text
 1. Resolve project directory (argument or cwd); fail if it does not exist.
 2. ProjectStore.Open: create .och/ (with .gitignore "*") and config.json if missing.
-3. SessionResolver: resume state.lastSession unless --new.
-4. OchConfigStore.Ensure: create ~/.config/och defaults if missing.
-5. Build OpenCodeRun from the above.
-6. If --dry-run: render docker argv to stdout and return 0.
-7. IContainerRuntime.EnsureVolumeOwnedAsync(volume, uid, gid).
-8. IContainerRuntime.RunInteractiveAsync(run)  -> streams opencode; wait for exit.
-9. IContainerRuntime.CaptureLatestSessionAsync(run) -> state.lastSession, save state.json.
+3. OchConfigStore.Ensure: create ~/.config/och defaults if missing.
+4. Build OpenCodeRun from the above.
+5. If --dry-run: render docker argv to stdout and return 0.
+6. IContainerRuntime.EnsureVolumeOwnedAsync(volume, uid, gid).
+7. IContainerRuntime.RunInteractiveAsync(run) -> streams opencode; return its exit code.
 ```
-
-### Session capture
-
-After a successful run, list sessions in the same container/volume:
-
-```
-opencode session list --max-count 1 --format json
-```
-
-Parse the first `id` and store it. Parse failures are a warning, not a run failure: the
-next run simply starts a new session.
 
 ---
 
@@ -380,7 +352,7 @@ docker run --rm -it \
   -w /workspace \
   --label och.managed=true --label och.project=<guid> \
   --entrypoint opencode \
-  ghcr.io/anomalyco/opencode:latest [--session <stored>]
+  ghcr.io/anomalyco/opencode:latest
 ```
 
 Notes:
