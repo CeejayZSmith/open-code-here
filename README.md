@@ -70,6 +70,21 @@ och install
   created — never by name globbing.
 - Containers run as your UID/GID, so files are never left root-owned.
 
+### What is and isn't on the host
+
+For a project run, the only host paths the container sees are:
+
+- the project directory (or the paths a template explicitly shares, see
+  [Project layouts](#project-layouts)),
+- extra directories passed with `-d` (read-only),
+- your `~/.config/och/` config that is mounted read-only (`opencode.json`, `keys/`, and
+  `secrets.env` via `--env-file`).
+
+Everything else is inside Docker named volumes. Volume names are scoped to the project
+(`och-<project-hash>-<name>`), so `och` stopped and started again on the same directory
+resumes with the same data, and two different projects can never share caches or sessions.
+For the `full`/`dotnet` templates the volumes live under `/home/opencode/`.
+
 ---
 
 ## Commands
@@ -210,12 +225,44 @@ can add or edit them without rebuilding `och`.
 - Images built on demand are tagged by a hash of the Dockerfile and base image, so recipe
   changes rebuild automatically. `pinEnv` lets you pin a prebuilt image verbatim.
 
-### Built-in templates
+### Project layouts
 
+A template can declare that the agent sees **only part of the project**, with everything else
+the toolchain writes kept in och volumes. This is what makes the `unity` template safe to use
+while you have the same project open in the Unity Editor on the host: the container and the
+host never share `Library/`, `Temp/`, `Logs/` or IDE/build files.
+
+```jsonc
+{
+  "project": {
+    "manageGitIgnore": true,
+    "synced": [
+      { "path": "Assets" },                             // folder, read-write, created if missing
+      { "path": "ProjectVersion.txt", "type": "file" }, // optional file, mounted only if present
+      { "path": "*.csproj" }                            // project-root glob, mirrored read-only
+    ],
+    "private": [
+      { "path": "Library" }                             // och volume, never on the host
+    ]
+  }
+}
+```
+
+- The project root itself is **not** bind-mounted: it is an och volume, and only the
+  `synced` paths come from the host.
+- `private` paths are mounted from project-scoped named volumes under
+  `/workspace/main/private/<name>`; the agent writes build output there, and the host tree
+  stays clean.
+- With `manageGitIgnore`, missing `/Library`, `/Temp`, ... lines are appended to the project's
+  `.gitignore` (an existing `.gitignore` is otherwise never modified).
+- Templates without `project` keep the simple behaviour: the whole project is mounted
+  writable (as with `full` and `dotnet`).
+
+### Built-in templates
 | Template | Image | Notes |
 |----------|-------|-------|
 | `full`    | `ghcr.io/anomalyco/opencode:latest` | Stock opencode image, no build required. |
-| `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Mounts only `Assets`/`ProjectSettings`/`Packages`; `Library`/`Temp`/`Logs` stay in och. |
+| `unity`   | `ubuntu:24.04` built from `Dockerfile` | Node, opencode, Unity CLI. Shares only the Unity project files (`Assets`, `Packages`, `ProjectSettings`, `UserSettings`, `ProjectVersion.txt`, docs); `Library`/`Temp`/`Logs` and IDE output stay in och volumes, so the host can keep the project open in the Editor. |
 | `dotnet`  | `mcr.microsoft.com/dotnet/sdk:10.0` built from `Dockerfile` | .NET SDK + git + opencode. Whole project writable; NuGet + opencode state on volumes. Handy for working on .NET repos (including och itself). |
 
 ### Unity licensing

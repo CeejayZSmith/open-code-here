@@ -29,6 +29,13 @@ public sealed record Template
     /// </summary>
     public string? ShmSize { get; init; }
 
+    /// <summary>
+    /// All-project self-containment. When set, the project is <em>never</em> bind-mounted as a
+    /// whole: only <see cref="ProjectLayout.Synced"/> paths come from the host, and everything
+    /// else inside the project (Library, obj/bin, tool output) lives in och's named volumes.
+    /// </summary>
+    public ProjectLayout? Project { get; init; }
+
     /// <summary>Absolute path to the folder this template was loaded from (not serialized).</summary>
     [JsonIgnore]
     public string? FolderPath { get; init; }

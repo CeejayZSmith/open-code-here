@@ -35,11 +35,13 @@ public sealed class FakeFileSystem : IFileSystem
     public string ReadAllText(string path) => _contents[path];
     public void WriteAllText(string path, string content) { _files.Add(path); _contents[path] = content; }
     public void WriteAllTextAtomic(string path, string content) => WriteAllText(path, content);
-    public void EnsureDirectory(string path) => _dirs.Add(path);
-    public void SetMode(string path, UnixFileMode mode) { }
+    public void EnsureDirectory(string path) => _dirs.Add(path);    public void SetMode(string path, UnixFileMode mode) { }
     public void Delete(string path) { _files.Remove(path); _dirs.Remove(path); }
     public IEnumerable<string> EnumerateDirectories(string path) =>
         _dirs.Where(d => Path.GetDirectoryName(d) == path);
+
+    public IEnumerable<string> EnumerateFiles(string path) =>
+        _files.Where(f => Path.GetDirectoryName(f) == path);
 }
 
 /// <summary>In-memory IConfigStore exposing configurable paths.</summary>

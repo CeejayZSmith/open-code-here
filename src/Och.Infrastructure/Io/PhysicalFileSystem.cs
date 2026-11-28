@@ -61,7 +61,6 @@ public sealed class PhysicalFileSystem : IFileSystem
         File.WriteAllText(temp, content);
         File.Move(temp, path, overwrite: true);
     }
-
     public void EnsureDirectory(string path) => Directory.CreateDirectory(path);
 
     public void SetMode(string path, UnixFileMode mode) => File.SetUnixFileMode(path, mode);
@@ -80,4 +79,7 @@ public sealed class PhysicalFileSystem : IFileSystem
 
     public IEnumerable<string> EnumerateDirectories(string path) =>
         Directory.Exists(path) ? Directory.EnumerateDirectories(path) : [];
+
+    public IEnumerable<string> EnumerateFiles(string path) =>
+        Directory.Exists(path) ? Directory.EnumerateFiles(path) : [];
 }

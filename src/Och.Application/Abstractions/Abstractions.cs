@@ -77,6 +77,9 @@ public interface IFileSystem
     void Delete(string path);
 
     IEnumerable<string> EnumerateDirectories(string path);
+
+    /// <summary>Files directly inside <paramref name="path"/> (no recursion). Empty if absent.</summary>
+    IEnumerable<string> EnumerateFiles(string path);
 }
 
 /// <summary>Loading and seeding of <c>~/.config/och/</c> (config, secrets, default templates).</summary>
@@ -89,7 +92,6 @@ public interface IConfigStore
     string SecretsEnvPath { get; }
     string KeysDirectory { get; }
     string TemplatesDirectory { get; }
-
     /// <summary>
     /// Seed config/templates/secrets. Built-in templates always track the binary (overwritten
     /// when changed); other files such as <c>opencode.json</c> are only created when missing.
