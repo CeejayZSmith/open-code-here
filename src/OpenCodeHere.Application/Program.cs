@@ -56,6 +56,12 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
         .WithOption("template", "initialize with a built-in template")
         .WithHandler((parsed, context) =>
             new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Get("project-directory"), parsed.Get("template")), context)))
+    .Add(CommandBuilder.Create("destroy", "Remove the project's container")
+        .WithOption("project-directory", "project directory (default: current)")
+        .WithFlag("volumes", "also remove the project volume (deletes opencode data)")
+        .WithHandler((parsed, context) =>
+            new DestroyCommand(runner).ExecuteAsync(
+                new DestroyArgs(parsed.Get("project-directory"), parsed.IsSet("volumes")), context)))
     .Add(VersionCommand.Create());
 
 using var cancellation = new CancellationTokenSource();

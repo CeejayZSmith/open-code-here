@@ -16,4 +16,7 @@ public interface IContainerRuntime
 
     /// <summary>Force-removes any container left with the run's name (normally a no-op).</summary>
     Task<Result<bool>> RemoveContainerAsync(OpenCodeRun run, CancellationToken cancellationToken);
+
+    /// <summary>Removes the project's volume and everything in it.</summary>
+    Task<Result<bool>> RemoveVolumeAsync(OpenCodeRun run, CancellationToken cancellationToken);
 }
