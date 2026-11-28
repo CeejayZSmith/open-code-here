@@ -17,11 +17,13 @@ public sealed class Doctor
 
     private readonly RunProject _runProject;
     private readonly IContainerRuntime _runtime;
+    private readonly IFileSystem _fs;
 
-    public Doctor(RunProject runProject, IContainerRuntime runtime)
+    public Doctor(RunProject runProject, IContainerRuntime runtime, IFileSystem fs)
     {
         _runProject = runProject;
         _runtime = runtime;
+        _fs = fs;
     }
 
     public async Task<Result<DoctorReport>> ExecuteAsync(
@@ -76,7 +78,7 @@ public sealed class Doctor
             ? new DoctorCheck("containment", true, "project paths not shared with the host live in och volumes")
             : new DoctorCheck("containment", false, "not backed by a named volume: " + string.Join(", ", leaks)));
 
-        // 3. Persistence: named volumes must be scoped to this project's hash.
+        // 4. Persistence: named volumes must be scoped to this project's hash.
         var volumes = run.Mounts
             .Where(m => m.VolumeName is not null)
             .Select(m => m.VolumeName!)
@@ -89,6 +91,16 @@ public sealed class Doctor
             : misScoped.Count == 0
                 ? new DoctorCheck("persistence", true, $"{volumes.Count} project-scoped volume(s) survive a restart")
                 : new DoctorCheck("persistence", false, "volume(s) not scoped to this project: " + string.Join(", ", misScoped)));
+
+        // 5. Secrets: anything the agent can read under the shared paths.
+        var secrets = run.Mounts
+            .Where(m => m.Source is not null && !_runProject.IsOchConfigMount(m) && _fs.DirectoryExists(m.Source!))
+            .SelectMany(m => SecretFiles.Find(_fs.EnumerateFiles(m.Source!)))
+            .ToList();
+        checks.Add(secrets.Count == 0
+            ? new DoctorCheck("secrets", true, "no .env / *.pem / *.key files in shared paths")
+            : new DoctorCheck("secrets", true,
+                "the agent can read: " + string.Join(", ", secrets) + " (move them out or accept the risk)"));
 
         return Result<DoctorReport>.Ok(new DoctorReport(FailureKind.None, checks, run, projectDir));
     }
