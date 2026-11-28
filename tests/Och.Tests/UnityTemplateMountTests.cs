@@ -65,6 +65,36 @@ public sealed class UnityTemplateMountTests
     }
 
     [Fact]
+    public void OnlyTheProjectRootAndThreeFoldersComeFromTheHost()
+    {
+        // Everything else in the project (Library, Temp, Logs, .och, ...) stays in och.
+        var sut = Create(out _);
+        var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
+
+        var hostSources = spec.Mounts
+            .Where(m => m.Source is not null && m.Source!.StartsWith("/proj", StringComparison.Ordinal))
+            .Select(m => m.Source!)
+            .ToList();
+
+        Assert.Equal(
+            ["/proj/Assets", "/proj/Packages", "/proj/ProjectSettings"],
+            hostSources.OrderBy(s => s, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void NothingElseUnderWorkspaceMainIsBindMounted()
+    {
+        var sut = Create(out _);
+        var spec = sut.Assemble(UnityTemplate(), null, Options(), "img").Value;
+
+        var underMain = spec.Mounts.Where(m => m.Target.StartsWith("/workspace/main", StringComparison.Ordinal)).ToList();
+        Assert.Equal(
+            ["/workspace/main", "/workspace/main/Assets", "/workspace/main/Packages", "/workspace/main/ProjectSettings"],
+            underMain.Select(m => m.Target).OrderBy(t => t, StringComparer.Ordinal).ToArray());
+        Assert.Equal("/proj/Assets", Assert.Single(spec.Mounts, m => m.Target == "/workspace/main/Assets").Source);
+    }
+
+    [Fact]
     public void WorkspaceMainIsAVolumeSoLibraryStaysOffHost()
     {
         var sut = Create(out _);

@@ -128,6 +128,9 @@ public sealed record ProcessSpec(string FileName, IReadOnlyList<string> Argument
     /// to drive the real terminal). Output is not captured.
     /// </summary>
     public bool Interactive { get; init; }
+
+    /// <summary>Extra environment variables set on top of the inherited environment (never replaces it).</summary>
+    public IReadOnlyDictionary<string, string>? Environment { get; init; }
 }
 
 public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr)

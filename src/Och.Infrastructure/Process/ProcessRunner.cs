@@ -31,6 +31,8 @@ public sealed class ProcessRunner : IProcessRunner
             psi.ArgumentList.Add(arg);
         }
 
+        ApplyEnvironment(psi, spec);
+
         try
         {
             using var process = System.Diagnostics.Process.Start(psi);
@@ -71,6 +73,8 @@ public sealed class ProcessRunner : IProcessRunner
             psi.ArgumentList.Add(arg);
         }
 
+        ApplyEnvironment(psi, spec);
+
         try
         {
             using var process = System.Diagnostics.Process.Start(psi);
@@ -85,6 +89,19 @@ public sealed class ProcessRunner : IProcessRunner
         catch (Exception ex)
         {
             return Result<ProcessResult>.Fail($"failed to run '{spec.FileName}': {ex.Message}");
+        }
+    }
+
+    private static void ApplyEnvironment(System.Diagnostics.ProcessStartInfo psi, ProcessSpec spec)
+    {
+        if (spec.Environment is not { Count: > 0 } env)
+        {
+            return;
+        }
+
+        foreach (var (key, value) in env)
+        {
+            psi.Environment[key] = value;
         }
     }
 }

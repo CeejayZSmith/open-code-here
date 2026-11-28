@@ -156,4 +156,16 @@ public sealed class RunProjectTests
         var keys = Assert.Single(result.Value.Mounts, m => m.Target == "/run/och/keys");
         Assert.True(keys.Readonly);
     }
+
+    [Fact]
+    public void Assemble_DoesNotExposeProjectOchStateDirectory()
+    {
+        // .och/ (state + resume pointer) lives in the project; the agent must not see it
+        // beyond the project root it is already mounted at.
+        var (sut, _, _) = Create();
+        var result = sut.Assemble(FullTemplate(), null, Options("/proj"), "img:1");
+
+        Assert.DoesNotContain(result.Value.Mounts, m =>
+            m.Source is not null && m.Source.StartsWith("/proj/.och", StringComparison.Ordinal));
+    }
 }

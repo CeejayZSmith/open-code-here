@@ -36,6 +36,14 @@ RUN curl -fsSL https://unity.com/install.sh | bash \
 # Fail the build early if any required tool is missing.
 RUN node --version && npx --version && opencode --version && unity --version
 
+# /workspace/main is a named volume (Library/Temp/Logs stay container-only) layered with
+# read-write binds for the project's Assets/ProjectSettings/Packages. A *new* volume is seeded
+# by copying the image content at /workspace/main, so that content must be strictly the three
+# synced folders and nothing else (no Library, no install leftovers): otherwise it lands in
+# the container's copy and the host project.
+RUN rm -rf /workspace/main \
+    && mkdir -p /workspace/main/Assets /workspace/main/ProjectSettings /workspace/main/Packages
+
 # Non-root-friendly home owned by the invoking UID/GID at run time.
 RUN mkdir -p /home/opencode/.local/share /home/opencode/.config && chmod -R 0777 /home/opencode
 
