@@ -1,7 +1,7 @@
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Config;
 
-namespace OpenCodeHere.Host.Io;
+namespace OpenCodeHere.Host.IO;
 
 /// <summary>Bootstraps <c>~/.config/och</c> and reports what exists to mount.</summary>
 public sealed class JsonConfigStore(IEnvironment environment, IFileSystem fileSystem) : IOpenCodeHereConfigStore

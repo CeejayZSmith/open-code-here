@@ -2,7 +2,7 @@ using System.Text.Json;
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Templates;
 
-namespace OpenCodeHere.Host.Io;
+namespace OpenCodeHere.Host.IO;
 
 /// <summary>
 /// Resolves templates from <c>$XDG_DATA_HOME/och/templates</c> (default
