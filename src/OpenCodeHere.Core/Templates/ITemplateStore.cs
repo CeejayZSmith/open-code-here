@@ -8,4 +8,10 @@ public interface ITemplateStore
 
     /// <summary>Loads a template by name; <c>null</c> when no such template exists.</summary>
     Template? Find(string name);
+
+    /// <summary>
+    /// True when a user template shadows a built-in of the same name, so the user knows the
+    /// template they get is their own copy rather than the shipped one.
+    /// </summary>
+    bool ShadowsBuiltIn(string name);
 }

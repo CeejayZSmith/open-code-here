@@ -82,6 +82,11 @@ Templates add a stack image, extra config, and agent instructions. `dotnet`, `no
 `template.json`, and optionally a `Dockerfile`, `opencode.json`, `keys/`, `AGENTS.md` or
 `env.example`.
 
+A user template whose name matches a built-in one (`dotnet`, `node`, `unity`) **overrides**
+it, and `och` prints a warning when it does. This is the supported way to customise a
+built-in image — for example a `dotnet` template that adds more tooling — without waiting
+for an `och` upgrade. Run `och rebuild` after changing a template.
+
 Containers run as your unprivileged UID with `no-new-privileges`, so the agent **cannot**
 install packages at runtime (`apk`, `apt-get`, `npm -g`). Anything it needs must be baked
 into the template's `Dockerfile` — every built-in template installs `git`, and the `dotnet`

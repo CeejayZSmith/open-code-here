@@ -48,6 +48,8 @@ public sealed class OpenCodeRunner(
             return UnknownTemplate(template);
         }
 
+        WarnIfShadowed(template);
+
         var initialized = projects.Init(projectDirectory);
         if (!initialized.IsSuccess)
         {
@@ -393,6 +395,7 @@ public sealed class OpenCodeRunner(
         }
 
         var resolved = selected.Value is null ? null : templates.Find(selected.Value)!;
+        WarnIfShadowed(selected.Value);
         var image = resolved is null
             ? Result<string?>.Ok(null)
             : await images.EnsureImageAsync(resolved, cancellationToken);
@@ -478,6 +481,15 @@ public sealed class OpenCodeRunner(
 
     private Failure UnknownTemplate(string name) =>
         Failure.Usage($"unknown template '{name}' (available: {string.Join(", ", templates.Available)})");
+
+    /// <summary>Tells the user when their own template replaces a built-in one of the same name.</summary>
+    private void WarnIfShadowed(string? name)
+    {
+        if (name is not null && templates.ShadowsBuiltIn(name))
+        {
+            output.WriteError($"template '{name}' is a user template overriding the built-in one.");
+        }
+    }
 
     private Result<int> Inform(string message)
     {

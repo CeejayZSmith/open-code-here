@@ -49,7 +49,13 @@ public sealed class JsonTemplateStore(OchPaths paths, IFileSystem fileSystem) : 
             ShmSize: parsed?.ShmSize);
     }
 
-    private IEnumerable<string> Roots => [paths.Templates, paths.UserTemplates];
+    public bool ShadowsBuiltIn(string name) =>
+        fileSystem.FileExists(Path.Combine(paths.Templates, name, "template.json"))
+        && fileSystem.FileExists(Path.Combine(paths.UserTemplates, name, "template.json"));
+
+    // User templates come first so a user-authored template shadows a built-in of the
+    // same name (the user is warned when this happens).
+    private IEnumerable<string> Roots => [paths.UserTemplates, paths.Templates];
 
     /// <summary>
     /// A template's env file is user data, so it lives in the config-dir template

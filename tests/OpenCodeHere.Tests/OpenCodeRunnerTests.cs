@@ -85,6 +85,39 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public void Init_WithShadowedTemplate_WarnsAboutTheOverride()
+    {
+        _templates.Add("dotnet");
+        _templates.Shadowed.Add("dotnet");
+        _projects.Initialized = false;
+
+        Runner().Init("/project", "dotnet");
+
+        Assert.Contains("overriding the built-in", _writer.Err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_WithShadowedTemplate_WarnsAboutTheOverride()
+    {
+        _templates.Add("dotnet");
+        _templates.Shadowed.Add("dotnet");
+
+        await Run(template: "dotnet", dryRun: true);
+
+        Assert.Contains("overriding the built-in", _writer.Err.ToString());
+    }
+
+    [Fact]
+    public async Task Run_WithoutShadowing_DoesNotWarn()
+    {
+        _templates.Add("dotnet");
+
+        await Run(template: "dotnet", dryRun: true);
+
+        Assert.DoesNotContain("overriding", _writer.Err.ToString());
+    }
+
+    [Fact]
     public void Init_WithAdditionalDirectory_PersistsIt()
     {
         _files.Directories.Add("/docs-source");
