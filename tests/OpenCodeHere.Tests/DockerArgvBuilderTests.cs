@@ -46,6 +46,20 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
+    public void Run_MountsBaselineAsSystemConfig()
+    {
+        var argv = DockerArgvBuilder.Run(Run(new SecretInputs(null, null, null, "/cfg/baseline/opencode.json")));
+
+        Assert.Contains("/cfg/baseline/opencode.json:/etc/opencode/opencode.json:ro", argv);
+    }
+
+    [Fact]
+    public void Run_WithoutBaseline_MountsNoSystemConfig()
+    {
+        Assert.DoesNotContain(DockerArgvBuilder.Run(Run()), a => a.Contains("/etc/opencode/"));
+    }
+
+    [Fact]
     public void Run_ForcesOpencodeEntrypointForTheStockImage()
     {
         var argv = DockerArgvBuilder.Run(Run());

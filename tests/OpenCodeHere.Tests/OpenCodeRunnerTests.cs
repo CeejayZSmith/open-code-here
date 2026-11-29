@@ -336,6 +336,25 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public async Task NoTemplate_BaselineAsksForShell()
+    {
+        await Run();
+
+        Assert.False(_config.LastAllowShell);
+    }
+
+    [Fact]
+    public async Task TemplateWithAllowShell_LetsShellRunWithoutPrompting()
+    {
+        _templates.Add("dotnet", allowShell: true);
+        _config.Result = new SecretInputs(null, null, null);
+
+        await Run(template: "dotnet");
+
+        Assert.True(_config.LastAllowShell);
+    }
+
+    [Fact]
     public async Task TemplateEnvFile_ReplacesUserSecretsEnv()
     {
         _templates.Add("unity", env: "/cfg/templates/unity/.env");

@@ -496,6 +496,8 @@ public sealed class OpenCodeRunner(
             return image.Failure!.Value;
         }
 
+        var allowShell = resolved?.AllowShell ?? false;
+
         return Result<(OpenCodeRun Run, string? Template)>.Ok((new OpenCodeRun
         {
             Image = image.Value ?? OpenCodeRun.DefaultImage,
@@ -508,7 +510,7 @@ public sealed class OpenCodeRunner(
             VolumeName = project.VolumeName,
             Uid = environment.Uid,
             Gid = environment.Gid,
-            Secrets = SecretsFor(resolved, config.Ensure()),
+            Secrets = SecretsFor(resolved, config.Ensure(allowShell)),
             Environment = new Dictionary<string, string>
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",

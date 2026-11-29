@@ -22,4 +22,12 @@ public sealed record TemplateManifest
     /// </summary>
     [JsonPropertyName("shmSize")]
     public string? ShmSize { get; init; }
+
+    /// <summary>
+    /// When <c>true</c>, the container's permission baseline lets shell commands run without
+    /// prompting, for stacks that drive builds and package managers (dotnet, node, unity).
+    /// When omitted or <c>false</c>, shell asks, matching opencode 1's default.
+    /// </summary>
+    [JsonPropertyName("allowShell")]
+    public bool AllowShell { get; init; }
 }

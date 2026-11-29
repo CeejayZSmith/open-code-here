@@ -91,6 +91,12 @@ public static class DockerArgvBuilder
             argv.Add($"{name}={value}");
         }
 
+        if (run.Secrets.BaselineConfigPath is { } baseline)
+        {
+            argv.Add("-v");
+            argv.Add($"{baseline}:{BaselinePolicy.ContainerPath}:ro");
+        }
+
         if (run.Secrets.OpencodeConfigPath is { } config)
         {
             argv.Add("-v");

@@ -53,7 +53,13 @@ internal sealed class FakeConfigStore : IOpenCodeHereConfigStore
 {
     public SecretInputs Result { get; set; } = new(null, null, null);
 
-    public SecretInputs Ensure() => Result;
+    public bool LastAllowShell { get; private set; }
+
+    public SecretInputs Ensure(bool allowShell)
+    {
+        LastAllowShell = allowShell;
+        return Result;
+    }
 }
 
 internal sealed class FakeRuntime : IContainerRuntime
@@ -157,8 +163,8 @@ internal sealed class FakeTemplates : ITemplateStore
         return Result<string>.Ok(CopiedToProject);
     }
 
-    public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null, string? env = null) =>
-        Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys, env);
+    public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null, string? env = null, bool allowShell = false) =>
+        Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys, env, AllowShell: allowShell);
 
     public void AddProject(string? dockerfile = null, string? opencodeConfig = null, string? agents = null, string? shmSize = null) =>
         Project = new Template(

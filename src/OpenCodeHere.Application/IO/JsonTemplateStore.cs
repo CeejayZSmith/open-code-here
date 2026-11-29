@@ -72,6 +72,7 @@ public sealed class JsonTemplateStore(OchPaths paths, IFileSystem fileSystem) : 
                 EnvFile: null,
                 AgentsFile: Existing(Path.Combine(directory, "AGENTS.md")),
                 ShmSize: parsed?.ShmSize,
+                AllowShell: parsed?.AllowShell ?? false,
                 Kind: TemplateKind.Project));
         }
         catch (JsonException exception)
@@ -190,6 +191,7 @@ public sealed class JsonTemplateStore(OchPaths paths, IFileSystem fileSystem) : 
             EnvFile: EnvFor(name),
             AgentsFile: Existing(Path.Combine(directory, "AGENTS.md")),
             ShmSize: parsed?.ShmSize,
+            AllowShell: parsed?.AllowShell ?? false,
             Kind: kind);
     }
 

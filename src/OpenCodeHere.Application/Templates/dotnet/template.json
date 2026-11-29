@@ -1,4 +1,5 @@
 {
   "name": "dotnet",
-  "description": "opencode with the .NET 10 SDK installed, for C#/.NET projects."
+  "description": "opencode with the .NET 10 SDK installed, for C#/.NET projects.",
+  "allowShell": true
 }

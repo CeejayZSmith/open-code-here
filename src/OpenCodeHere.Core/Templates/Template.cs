@@ -14,6 +14,7 @@ namespace OpenCodeHere.Core.Templates;
 /// <param name="EnvFile">Replaces the user's secrets.env when present.</param>
 /// <param name="AgentsFile">Installed as the container's global AGENTS.md when present.</param>
 /// <param name="ShmSize">Value for <c>--shm-size</c>, or <c>null</c> for Docker's default.</param>
+/// <param name="AllowShell">Lets shell commands run without prompting in the permission baseline.</param>
 /// <param name="Kind">Where the template came from.</param>
 public sealed record Template(
     string Name,
@@ -24,6 +25,7 @@ public sealed record Template(
     string? EnvFile = null,
     string? AgentsFile = null,
     string? ShmSize = null,
+    bool AllowShell = false,
     TemplateKind Kind = TemplateKind.User)
 {
     /// <summary>The name a project-defined template always resolves to.</summary>

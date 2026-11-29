@@ -1,5 +1,6 @@
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Config;
+using OpenCodeHere.Core.OpenCode;
 
 namespace OpenCodeHere.Application.IO;
 
@@ -17,7 +18,7 @@ public sealed class JsonConfigStore(OchPaths paths, IFileSystem fileSystem) : IO
         #   { "provider": { "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
         """;
 
-    public SecretInputs Ensure()
+    public SecretInputs Ensure(bool allowShell)
     {
         var root = paths.Config;
         if (!fileSystem.DirectoryExists(root))
@@ -36,7 +37,26 @@ public sealed class JsonConfigStore(OchPaths paths, IFileSystem fileSystem) : IO
         return new SecretInputs(
             OpencodeConfigPath: Existing(Path.Combine(root, "opencode.json")),
             KeysDirectory: Existing(keys),
-            SecretsEnvPath: Existing(Path.Combine(root, "secrets.env")));
+            SecretsEnvPath: Existing(Path.Combine(root, "secrets.env")),
+            BaselineConfigPath: WriteBaseline(root, allowShell),
+            AllowShell: allowShell);
+    }
+
+    /// <summary>
+    /// Writes the permission baseline mounted as the container's system config. Rewritten on
+    /// every run so a template switch (which changes whether shell is allowed) takes effect.
+    /// </summary>
+    private string WriteBaseline(string root, bool allowShell)
+    {
+        var directory = Path.Combine(root, "baseline");
+        if (!fileSystem.DirectoryExists(directory))
+        {
+            fileSystem.CreateDirectory(directory, KeysMode);
+        }
+
+        var path = Path.Combine(directory, "opencode.json");
+        fileSystem.WriteAllText(path, BaselinePolicy.Json(allowShell) + "\n");
+        return path;
     }
 
     private string? Existing(string path) =>
