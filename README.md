@@ -161,20 +161,32 @@ Unity's official agent skills are copied from `Unity-Technologies/skills` when t
 built, then placed in the container's global skills directory on first run. Refresh them
 with `och rebuild`.
 
-Unity credentials go in a per-template env file, which replaces `secrets.env` for this
-project:
+Unity licensing is configured in a per-template env file, which replaces `secrets.env` for
+this project:
 
 ```sh
 # ~/.config/och/templates/unity/.env
-UNITY_EMAIL=you@example.com
-UNITY_PASSWORD=...
-UNITY_SERIAL=...   # paid seats only; leave empty to try Unity Personal
+UNITY_LICENSE_FILE=   # path to a .ulf license file
+UNITY_SERIAL=         # perpetual/legacy serial
 ```
 
-The container tries to license Unity before opencode starts. Unity Personal cannot be
-activated via serial (that path is for paid seats) and its unattended activation is
-unsupported by Unity and can need re-activation; a failed activation only logs a warning
-and leaves opencode running.
+The container licenses Unity before opencode starts. The Unity CLI has **no
+email/password sign-in**, so `UNITY_EMAIL`/`UNITY_PASSWORD` do not work — they're ignored
+with a warning. The unattended paths are:
+
+- **`UNITY_LICENSE_FILE`** — a `.ulf` license file, activated with `--file`.
+- **`UNITY_SERIAL`** — works without sign-in for perpetual/legacy serials only.
+
+A **subscription** serial (e.g. `F4-…`) needs an interactive `unity auth login` first,
+which prints a URL to open in your browser. Run it inside the container once per project
+volume:
+
+```sh
+docker exec -it "$(docker ps --filter ancestor=och-template-unity --format '{{.Names}}' | head -1)" unity auth login
+```
+
+A failed or missing licence never blocks opencode; Unity commands just refuse to run until
+it is activated.
 
 ## Isolation and security
 

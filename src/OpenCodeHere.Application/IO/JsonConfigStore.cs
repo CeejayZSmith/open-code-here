@@ -18,10 +18,13 @@ public sealed class JsonConfigStore(IEnvironment environment, IFileSystem fileSy
         """;
 
     private const string UnityEnvExample = """
-        # Unity credentials for the `unity` template. Values are visible to `docker inspect`.
-        # UNITY_SERIAL is for a paid seat; leave it empty to try Unity Personal.
-        UNITY_EMAIL=
-        UNITY_PASSWORD=
+        # Unity licensing for the `unity` template. Values are visible to `docker inspect`.
+        #
+        # The Unity CLI has no email/password sign-in. Use one of:
+        #   UNITY_LICENSE_FILE  path to a .ulf license file inside the container
+        #   UNITY_SERIAL        a perpetual/legacy serial (a subscription serial also
+        #                       needs an interactive `unity auth login` first)
+        UNITY_LICENSE_FILE=
         UNITY_SERIAL=
         """;
 
