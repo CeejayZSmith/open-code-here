@@ -1,4 +1,5 @@
 using OpenCodeHere.Application.IO;
+using OpenCodeHere.Core.Templates;
 
 namespace OpenCodeHere.Tests;
 
@@ -107,6 +108,151 @@ public sealed class TemplateStoreTests
         var template = store.Find("dotnet");
 
         Assert.Equal($"{BuiltIn}/dotnet", template!.Directory);
+        Assert.Equal(TemplateKind.BuiltIn, template.Kind);
         Assert.False(store.ShadowsBuiltIn("dotnet"));
+    }
+
+    [Fact]
+    public void Find_UserTemplate_IsTaggedUser()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, BuiltIn, "dotnet");
+        AddTemplate(files, User, "dotnet");
+
+        Assert.Equal(TemplateKind.User, store.Find("dotnet")!.Kind);
+    }
+
+    private const string Project = "/project";
+    private const string ProjectTemplate = "/project/och-template";
+
+    private static void AddProjectTemplate(FakeFileSystem files)
+    {
+        files.Directories.Add(ProjectTemplate);
+        files.Files.Add($"{ProjectTemplate}/template.json");
+        files.Contents[$"{ProjectTemplate}/template.json"] = "{ \"shmSize\": \"1g\" }";
+    }
+
+    [Fact]
+    public void FindProject_Absent_IsNull()
+    {
+        var (store, _) = Create();
+
+        var result = store.FindProject(Project);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public void FindProject_Present_IsTaggedProjectWithDefaults()
+    {
+        var (store, files) = Create();
+        AddProjectTemplate(files);
+        files.Files.Add($"{ProjectTemplate}/Dockerfile");
+        files.Contents[$"{ProjectTemplate}/Dockerfile"] = "FROM base";
+        files.Files.Add($"{ProjectTemplate}/AGENTS.md");
+        files.Contents[$"{ProjectTemplate}/AGENTS.md"] = "# agents";
+
+        var template = store.FindProject(Project).Value!;
+
+        Assert.Equal(Template.ProjectName, template.Name);
+        Assert.Equal(TemplateKind.Project, template.Kind);
+        Assert.Equal($"{ProjectTemplate}/Dockerfile", template.Dockerfile);
+        Assert.Equal($"{ProjectTemplate}/AGENTS.md", template.AgentsFile);
+        Assert.Equal("1g", template.ShmSize);
+        Assert.Null(template.EnvFile);
+        Assert.Null(template.KeysDirectory);
+    }
+
+    [Fact]
+    public void FindProject_WithKeysDirectory_Fails()
+    {
+        var (store, files) = Create();
+        AddProjectTemplate(files);
+        files.Directories.Add($"{ProjectTemplate}/keys");
+
+        var result = store.FindProject(Project);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("keys/", result.Failure!.Value.Message);
+        Assert.Contains("not allowed", result.Failure!.Value.Message);
+    }
+
+    [Fact]
+    public void FindProject_WithDotEnv_Fails()
+    {
+        var (store, files) = Create();
+        AddProjectTemplate(files);
+        files.Files.Add($"{ProjectTemplate}/.env");
+        files.Contents[$"{ProjectTemplate}/.env"] = "SECRET=x";
+
+        var result = store.FindProject(Project);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains(".env", result.Failure!.Value.Message);
+    }
+
+    [Fact]
+    public void FindProject_WithSecretsEnv_Fails()
+    {
+        var (store, files) = Create();
+        AddProjectTemplate(files);
+        files.Files.Add($"{ProjectTemplate}/secrets.env");
+        files.Contents[$"{ProjectTemplate}/secrets.env"] = "SECRET=x";
+
+        var result = store.FindProject(Project);
+
+        Assert.False(result.IsSuccess);
+    }
+
+    [Fact]
+    public void FindProject_EnvExampleIsAllowed()
+    {
+        var (store, files) = Create();
+        AddProjectTemplate(files);
+        files.Files.Add($"{ProjectTemplate}/env.example");
+        files.Contents[$"{ProjectTemplate}/env.example"] = "UNITY_SERIAL=";
+
+        Assert.True(store.FindProject(Project).IsSuccess);
+    }
+
+    [Fact]
+    public void FindProject_MissingManifest_Fails()
+    {
+        var (store, files) = Create();
+        files.Directories.Add(ProjectTemplate);
+
+        var result = store.FindProject(Project);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("template.json", result.Failure!.Value.Message);
+    }
+
+    [Fact]
+    public void CopyToProject_CopiesIntoOchTemplate()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, BuiltIn, "dotnet");
+        files.Files.Add($"{BuiltIn}/dotnet/Dockerfile");
+        files.Contents[$"{BuiltIn}/dotnet/Dockerfile"] = "FROM base";
+
+        var result = store.CopyToProject("dotnet", Project);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ProjectTemplate, result.Value);
+        Assert.Equal("FROM base", files.Contents[$"{ProjectTemplate}/Dockerfile"]);
+    }
+
+    [Fact]
+    public void CopyToProject_ExistingProjectTemplate_Fails()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, BuiltIn, "dotnet");
+        AddProjectTemplate(files);
+
+        var result = store.CopyToProject("dotnet", Project);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("already defines", result.Failure!.Value.Message);
     }
 }

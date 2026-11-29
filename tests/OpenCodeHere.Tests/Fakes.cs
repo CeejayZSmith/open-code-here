@@ -130,8 +130,40 @@ internal sealed class FakeTemplates : ITemplateStore
         return Result<string>.Ok(CopiedTo);
     }
 
+    public Template? Project { get; set; }
+
+    public bool ProjectLookupFails { get; set; }
+
+    public Result<Template?> FindProject(string projectDirectory) =>
+        ProjectLookupFails
+            ? Result<Template?>.Fail(Failure.Usage("project template has secrets"))
+            : Result<Template?>.Ok(Project);
+
+    public string? CopiedToProject { get; private set; }
+
+    public bool CopyToProjectFails { get; set; }
+
+    public Result<string> CopyToProject(string name, string projectDirectory)
+    {
+        if (CopyToProjectFails)
+        {
+            return Result<string>.Fail(Failure.Usage($"'{name}' cannot be copied to the project"));
+        }
+
+        CopiedToProject = $"{projectDirectory}/och-template";
+        Project = new Template(
+            Template.ProjectName, CopiedToProject, $"/templates/{name}/Dockerfile", null, null,
+            EnvFile: null, AgentsFile: null, Kind: TemplateKind.Project);
+        return Result<string>.Ok(CopiedToProject);
+    }
+
     public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null, string? env = null) =>
         Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys, env);
+
+    public void AddProject(string? dockerfile = null, string? opencodeConfig = null, string? agents = null, string? shmSize = null) =>
+        Project = new Template(
+            Template.ProjectName, "/project/och-template", dockerfile, opencodeConfig, null,
+            EnvFile: null, AgentsFile: agents, ShmSize: shmSize, Kind: TemplateKind.Project);
 }
 
 internal sealed class FakeImageBuilder : ITemplateImageBuilder

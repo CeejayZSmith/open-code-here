@@ -3,6 +3,7 @@ using OpenCodeHere.Core.Config;
 using OpenCodeHere.Core.OpenCode;
 using OpenCodeHere.Core.Projects;
 using OpenCodeHere.Core.Results;
+using OpenCodeHere.Core.Templates;
 
 namespace OpenCodeHere.Tests;
 
@@ -506,5 +507,152 @@ public sealed class OpenCodeRunnerTests
 
         Assert.Equal(FailureKind.MissingDependency, result.Failure!.Value.Kind);
         Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public void Init_WithTemplateButProjectTemplate_IsUsageFailure()
+    {
+        _templates.AddProject();
+        _projects.Initialized = false;
+
+        var result = Runner().Init("/project", "dotnet");
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Contains("och-template/", result.Failure!.Value.Message);
+        Assert.Equal(0, _projects.InitCount);
+    }
+
+    [Fact]
+    public void Init_ProjectTemplateOnly_MentionsIt()
+    {
+        _templates.AddProject();
+        _projects.Initialized = false;
+
+        var result = Runner().Init("/project", null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("project template och-template/", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public async Task Run_WithExplicitTemplateButProjectTemplate_IsUsageFailure()
+    {
+        _templates.Add("dotnet");
+        _templates.AddProject();
+
+        var result = await Run(template: "dotnet");
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Contains("och-template/", result.Failure!.Value.Message);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task Run_ProjectTemplateOnly_RunsWithIt()
+    {
+        _templates.AddProject(dockerfile: "/project/och-template/Dockerfile", agents: "/project/och-template/AGENTS.md");
+
+        var result = await Run();
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(_runtime.Ran);
+        Assert.Equal("och-template-project-defined", _runtime.Ran!.Image);
+        Assert.Equal("/project/och-template/AGENTS.md", _runtime.Ran.AgentsFile);
+        Assert.Equal(Template.ProjectName, Assert.Single(_images.Calls));
+        Assert.Null(_confirmation.Asked);
+    }
+
+    [Fact]
+    public async Task Run_ProjectTemplateSupersedesConfiguredTemplate_AsksAndStopsWhenDeclined()
+    {
+        _templates.Add("dotnet");
+        _templates.AddProject(dockerfile: "/project/och-template/Dockerfile");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+        _confirmation.Answer = false;
+
+        var result = await Run();
+
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(_confirmation.Asked);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task Run_ProjectTemplateSupersedesConfiguredTemplate_RunsWhenAccepted()
+    {
+        _templates.Add("dotnet");
+        _templates.AddProject(dockerfile: "/project/och-template/Dockerfile");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+        _confirmation.Answer = true;
+
+        var result = await Run();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("och-template-project-defined", _runtime.Ran!.Image);
+        Assert.Null(_projects.SavedTemplate);
+    }
+
+    [Fact]
+    public async Task Run_ProjectTemplateWithConfiguredAndNonInteractive_IsUsageFailure()
+    {
+        _templates.Add("dotnet");
+        _templates.AddProject();
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+        _confirmation.Answer = null;
+
+        var result = await Run();
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task Run_ProjectTemplateLookupFailure_Surfaces()
+    {
+        _templates.ProjectLookupFails = true;
+
+        var result = await Run();
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(_runtime.Ran);
+    }
+
+    [Fact]
+    public async Task Run_ProjectTemplate_UsesUserKeysAndEnv()
+    {
+        _templates.AddProject(opencodeConfig: "/project/och-template/opencode.json");
+        _config.Result = new SecretInputs("/cfg/opencode.json", "/cfg/keys", "/cfg/secrets.env");
+
+        await Run();
+
+        var secrets = _runtime.Ran!.Secrets;
+        Assert.Equal("/project/och-template/opencode.json", secrets.OpencodeConfigPath);
+        Assert.Equal("/cfg/keys", secrets.KeysDirectory);
+        Assert.Equal("/cfg/secrets.env", secrets.SecretsEnvPath);
+    }
+
+    [Fact]
+    public void Info_ProjectTemplate_ShowsProjectDefined()
+    {
+        _templates.Add("dotnet");
+        _templates.AddProject(dockerfile: "/project/och-template/Dockerfile");
+        _projects.Project = _projects.Project with { Config = _projects.Project.Config with { Template = "dotnet" } };
+
+        var result = Runner().Info("/project");
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("project-defined (och-template/)", _writer.Out.ToString());
+        Assert.Contains("och-template-project-defined", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public void CopyTemplate_ToProject_CopiesIntoOchTemplate()
+    {
+        var result = Runner().CopyTemplate("dotnet", toProject: true, directory: "/project");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("/project/och-template", _templates.CopiedToProject);
+        Assert.Null(_templates.CopiedTo);
+        Assert.Contains("Commit och-template/", _writer.Out.ToString());
     }
 }

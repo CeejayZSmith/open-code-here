@@ -120,4 +120,30 @@ public sealed class CliApplicationTests
         Assert.Equal(0, code);
         Assert.Contains("commands:", writer.Out.ToString());
     }
+
+    private sealed record CopyParsed(string? Name, bool ToProject, string? ProjectDirectory);
+
+    [Fact]
+    public async Task CopyTemplate_ParsesToProjectAndDirectory()
+    {
+        var seen = new List<CopyParsed>();
+        var app = CLIApplication.Create("och", "test")
+            .Add(CommandBuilder.Create("copy-template", "Copy")
+                .WithOption("project-directory", "project directory")
+                .WithFlag("to-project", "copy into the project")
+                .WithArgument("built-in template name")
+                .WithHandler((parsed, _) =>
+                {
+                    seen.Add(new CopyParsed(parsed.Positional, parsed.IsSet("to-project"), parsed.Get("project-directory")));
+                    return ValueTask.FromResult(CLIApplication.Success);
+                }));
+        var writer = new TestCLIWriter();
+
+        var code = await app.RunAsync(
+            ["copy-template", "dotnet", "--to-project", "--project-directory", "/p"],
+            new CommandContext(writer, writer, CancellationToken.None));
+
+        Assert.Equal(0, code);
+        Assert.Equal(new CopyParsed("dotnet", true, "/p"), Assert.Single(seen));
+    }
 }
