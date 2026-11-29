@@ -23,3 +23,9 @@ publish/
 
 # Local dev tooling
 tools/
+
+# Local design notes (kept out of the published repo)
+plan.md
+
+# Stray HOME-relative dirs from local runs
+.local/
