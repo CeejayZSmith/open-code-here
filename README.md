@@ -51,9 +51,9 @@ och add-additional-directory ~/code/other --project-directory ~/code/docs
 |---|---|
 | `och init` | initialize a project (creates `.och/`; fails if already initialized) |
 | `och add-additional-directory` | add read-only host directories to an existing project |
-| `och copy-template NAME` | copy a built-in template into your config for editing |
+| `och copy-template NAME` | copy a built-in template into your config for editing (`--to-project` for `./och-template/`) |
 | `och` | run opencode (default; current directory) |
-| `och --template T` | use a template, prompting before switching |
+| `och --template T` | use a named template, prompting before switching (refused if `och-template/` exists) |
 | `och rebuild` | rebuild the image and container, then run |
 | `och destroy [--volumes]` | remove the container (and the volume, deleting data) |
 | `och exec -- CMD` | run a command in the project's running container |
@@ -81,7 +81,8 @@ Keeps your API keys out of `docker inspect` — reference them from `opencode.js
 Templates add a stack image, extra config, and agent instructions. `dotnet`, `node` and
 `unity` ship built in; put your own under `~/.config/och/templates/<name>/` with a
 `template.json`, and optionally a `Dockerfile`, `opencode.json`, `keys/`, `AGENTS.md` or
-`env.example`.
+`env.example`. A project can also commit its own template in `och-template/` (see
+[Project templates](#project-templates)).
 
 A user template whose name matches a built-in one (`dotnet`, `node`, `unity`) **overrides**
 it, and `och` prints a warning when it does. This is the supported way to customise a
@@ -106,6 +107,43 @@ RUN apk add --no-cache git nodejs npm   # or `apt-get install -y ...` on a Debia
 ```
 
 Then `och rebuild` to pick up the change.
+
+### Project templates
+
+A project can commit its own template next to the code, so everyone who clones it gets the
+same image and agent setup without copying anything into `~/.config`. Put it in
+`och-template/` at the project root — this directory **is** committed (unlike `.och/`, which
+stays generated and ignored):
+
+```text
+och-template/
+  template.json   required; optional "shmSize"
+  Dockerfile      optional; built as och-template-project-defined
+  opencode.json   optional; mounted read-only
+  AGENTS.md       optional; installed as the agent's global instructions
+  <scripts/...>   optional; anything the Dockerfile COPYs
+```
+
+When `och-template/` exists it is the project's template, and it is **standalone** (it does
+not extend a built-in or user template). The importable name is always `project-defined`.
+
+- `och init` notices it and uses it; `och init --template X` on such a project is refused.
+- `och --template X` / `och rebuild --template X` is refused; remove `och-template/` to switch.
+- If the project previously used a named template, the first `och` run after adding
+  `och-template/` asks before replacing it and stops if you decline. The answer is not
+  remembered, so deleting `och-template/` does not quietly fall back to the old template.
+
+To start from a built-in, copy it into the project and commit it:
+
+```sh
+och copy-template dotnet --to-project   # -> ./och-template/
+och rebuild
+```
+
+**Secrets never go in `och-template/`.** `och` refuses a project template that contains
+`keys/`, `.env`, `secrets.env` or any `*.env` file (an empty `env.example` is fine). Keep
+keys and env values in `~/.config/och/` — they are user- and machine-specific and must not
+be committed.
 
 ### Unity
 
