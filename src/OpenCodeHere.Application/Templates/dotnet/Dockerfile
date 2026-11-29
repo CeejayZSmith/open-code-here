@@ -1,4 +1,4 @@
-FROM ghcr.io/anomalyco/opencode:2
+FROM ghcr.io/anomalyco/opencode:2.4.3
 
 # .NET 10 is not in Alpine 3.24's package repositories; the 3.23 community feed has it.
 # The Docker CLI (and Compose plugin) let the agent drive Docker against the daemon.

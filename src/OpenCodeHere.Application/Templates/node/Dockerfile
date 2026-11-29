@@ -1,4 +1,4 @@
-FROM ghcr.io/anomalyco/opencode:2
+FROM ghcr.io/anomalyco/opencode:2.4.3
 
 # Node.js and npm, plus git for source control. This image is Alpine-based, so the
 # stock image already has a musl-compatible Node; installing the distro package keeps

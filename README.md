@@ -131,7 +131,7 @@ into the template's `Dockerfile` — every built-in template installs `git`, and
 and `unity` templates also include the Docker CLI and Compose. Add your own tools there:
 
 ```dockerfile
-FROM ghcr.io/anomalyco/opencode:2
+FROM ghcr.io/anomalyco/opencode:2.4.3
 RUN apk add --no-cache git nodejs npm   # or `apt-get install -y ...` on a Debian base
 ```
 

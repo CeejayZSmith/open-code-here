@@ -15,7 +15,7 @@ RUN apt-get update \
 
 # opencode 2, glibc build (the stock image is Alpine/musl, which the Unity CLI refuses).
 # The tarball is published per release; bump this to track newer 2.x builds.
-ARG OPENCODE_VERSION="v2.4.2"
+ARG OPENCODE_VERSION="v2.4.3"
 RUN curl -fsSL "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_VERSION}/opencode-linux-x64.tar.gz" \
       | tar -xz -C /tmp \
  && mkdir -p /opt/opencode/bin \
