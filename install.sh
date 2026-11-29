@@ -21,13 +21,14 @@ LOCAL="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/publish"
 say() { printf '%s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 
+[ "$(uname -s)" = Linux ] || die "och is only supported on Linux"
+
 case "$(uname -m)" in
-    x86_64|amd64) RID=linux-x64 ;;
-    aarch64|arm64) RID=linux-arm64 ;;
-    *) die "unsupported architecture: $(uname -m) (only x86_64 and arm64 are published)" ;;
+    x86_64|amd64) ;;
+    *) die "unsupported architecture: $(uname -m) (only x86_64 builds are published)" ;;
 esac
 
-[ "$(uname -s)" = Linux ] || die "och is only supported on Linux"
+RID=linux-x64
 
 command -v docker >/dev/null 2>&1 || say "warning: docker is not on PATH; och needs it to run"
 
@@ -44,7 +45,7 @@ else
         url="https://github.com/$REPO/releases/download/$VERSION"
     fi
 
-    say "Downloading och ($RID, $VERSION)"
+    say "Downloading och ($VERSION)"
     curl -fsSL --retry 3 "$url/och-$RID.tar.gz" -o "$work/och.tar.gz" \
         || die "no release found at $url (see https://github.com/$REPO/releases)"
 
@@ -71,7 +72,7 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/och/templates"
 "$BIN_DIR/och" version >/dev/null
 
 linked=0
-for dir in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/bin" /usr/local/bin; do
+for dir in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/bin"; do
     if [ -d "$dir" ] && [ -w "$dir" ]; then
         rm -f "$dir/och"
         ln -s "$BIN_DIR/och" "$dir/och"

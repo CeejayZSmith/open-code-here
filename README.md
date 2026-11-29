@@ -4,6 +4,8 @@ OpenCodeHere (command `och`) runs [opencode](https://opencode.ai) inside a Docke
 against a project directory, giving each project its own isolated container, volume, and
 session.
 
+MIT licensed.
+
 ```sh
 och init --project-directory ~/code/project   # initialize the project once
 och                                            # run opencode for the current directory
@@ -16,16 +18,18 @@ nothing else on the host is.
 
 ## Install
 
-Requires Docker. `och` ships as a self-contained binary — no .NET runtime needed.
+Requires **Linux x86_64** and Docker. `och` ships as a self-contained binary — no .NET
+runtime needed.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/CeejayZSmith/open-code-here/main/install.sh | sh
 ```
 
-It installs to `~/.local/share/och/bin` and links `och` into `~/.local/bin`. Pin a version
-with `OCH_VERSION=v0.1.0`, or install system-wide with
-`curl … | sudo sh`. `./uninstall.sh` reverses the install but keeps your config and
-templates.
+It installs to `~/.local/share/och/bin` and links `och` into `~/.local/bin` (or `~/bin`),
+whichever is on your `PATH`. Pin a version with `OCH_VERSION=v0.1.0`. To install somewhere
+else, set `OCH_PREFIX` and put its `bin` on your `PATH`.
+
+`./uninstall.sh` reverses the install but keeps your config and templates.
 
 ### From source
 
@@ -170,6 +174,9 @@ image lacks) containing the glibc opencode build, the Unity CLI, `xvfb`, and the
 the Editor needs. The Editor itself is **not** baked in, since projects pin different
 versions — the agent installs the one from `ProjectSettings/ProjectVersion.txt` with
 `unity install <version>` and it persists in the project volume.
+
+The image is built for **x86_64 only** (the Unity Editor is x64); arm64 hosts are not
+supported yet.
 
 Unity's official agent skills are copied from `Unity-Technologies/skills` when the image is
 built, then placed in the container's global skills directory on first run. Refresh them

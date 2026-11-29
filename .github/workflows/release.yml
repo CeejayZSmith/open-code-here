@@ -2,7 +2,8 @@ name: release
 
 # Manual-dispatch only: a maintainer starts this from the Actions UI or with
 # `gh workflow run release.yml -f version=v0.1.0`. It always builds the
-# dispatched branch, and creates the tag itself.
+# dispatched branch, and creates the tag itself. Nothing here runs on a push or
+# a pull request.
 on:
   workflow_dispatch:
     inputs:
@@ -21,16 +22,8 @@ concurrency:
 
 jobs:
   build:
-    name: build ${{ matrix.rid }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - rid: linux-x64
-            runner: ubuntu-latest
-          - rid: linux-arm64
-            runner: ubuntu-24.04-arm
+    name: build
+    runs-on: ubuntu-latest
     steps:
       - name: Check out the dispatched branch
         uses: actions/checkout@v4
@@ -60,24 +53,30 @@ jobs:
       - name: Publish
         run: >
           dotnet publish src/OpenCodeHere.Application/OpenCodeHere.Application.csproj
-          -c Release -r ${{ matrix.rid }} --self-contained
+          -c Release -r linux-x64 --self-contained
           -p:PublishAot=true
           -p:StripSymbols=true
           -p:Version=${{ steps.version.outputs.value }}
-          -o publish/${{ matrix.rid }}
+          -o publish/linux-x64
 
       - name: Smoke test
-        run: ./publish/${{ matrix.rid }}/och version
+        run: ./publish/linux-x64/och version
 
       - name: Package
-        run: |
-          tar -czf "och-${{ matrix.rid }}.tar.gz" -C publish/${{ matrix.rid }} och
+        run: tar -czf och-linux-x64.tar.gz -C publish/linux-x64 och
 
-      - name: Upload artifact
+      - name: Checksums
+        run: |
+          sha256sum och-linux-x64.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: och-${{ matrix.rid }}
-          path: och-${{ matrix.rid }}.tar.gz
+          name: dist
+          path: |
+            och-linux-x64.tar.gz
+            SHA256SUMS
           if-no-files-found: error
 
   release:
@@ -93,18 +92,12 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Checksums
-        run: |
-          cd dist
-          sha256sum *.tar.gz > SHA256SUMS
-          cat SHA256SUMS
-
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version }}
           name: ${{ inputs.version }}
           files: |
-            dist/*.tar.gz
+            dist/och-linux-x64.tar.gz
             dist/SHA256SUMS
           generate_release_notes: true

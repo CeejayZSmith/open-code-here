@@ -7,7 +7,7 @@ BIN_DIR="$PREFIX/bin"
 
 say() { printf '%s\n' "$*"; }
 
-for dir in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/bin" /usr/local/bin; do
+for dir in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/bin"; do
     link="$dir/och"
     if [ -L "$link" ] && [ "$(readlink "$link")" = "$BIN_DIR/och" ]; then
         rm -f "$link"
