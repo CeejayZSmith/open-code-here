@@ -15,7 +15,7 @@ public sealed class JsonConfigStore(OchPaths paths, IFileSystem fileSystem) : IO
         # Copy to secrets.env and fill in. Values are visible to `docker inspect`.
         #
         # Prefer ~/.config/och/keys/* instead and reference them from opencode.json:
-        #   { "provider": { "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
+        #   { "providers": { "anthropic": { "settings": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
         """;
 
     public SecretInputs Ensure(bool allowShell)

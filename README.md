@@ -87,8 +87,22 @@ secrets.env     optional; passed to the container as environment variables
 Keeps your API keys out of `docker inspect` — reference them from `opencode.json`:
 
 ```jsonc
-{ "provider": { "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
+{ "providers": { "anthropic": { "settings": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
 ```
+
+### Permissions
+
+Every container gets a permission baseline mounted as opencode's system config. The agent
+can read and write the project directory, can read (but never edit) directories added with
+`--additional-directory`, and must ask before touching anything else. Shell commands ask by
+default; the `dotnet`, `node` and `unity` templates set `allowShell` so builds, tests and
+package managers run without prompting.
+
+The baseline is a default, not a lock. opencode merges permission rules from every config
+file (last match wins), so a template's `opencode.json` — or your own `~/.config/och/opencode.json`
+— can add `allow` rules to stop being asked. To opt out entirely, put an `opencode.json`
+with the rules you want in a user or project template; it is mounted as the global config,
+alongside the system baseline.
 
 ## Templates
 
@@ -96,7 +110,8 @@ Templates add a stack image, extra config, and agent instructions. `dotnet`, `no
 `unity` ship built in; put your own under `~/.config/och/templates/<name>/` with a
 `template.json`, and optionally a `Dockerfile`, `opencode.json`, `keys/`, `AGENTS.md` or
 `env.example`. A project can also commit its own template in `och-template/` (see
-[Project templates](#project-templates)).
+[Project templates](#project-templates)). Set `"allowShell": true` in `template.json` to let
+shell commands run without prompting (the built-in stack templates do this).
 
 A user template whose name matches a built-in one (`dotnet`, `node`, `unity`) **overrides**
 it, and `och` prints a warning when it does. This is the supported way to customise a
@@ -116,7 +131,7 @@ into the template's `Dockerfile` — every built-in template installs `git`, and
 and `unity` templates also include the Docker CLI and Compose. Add your own tools there:
 
 ```dockerfile
-FROM ghcr.io/anomalyco/opencode:latest
+FROM ghcr.io/anomalyco/opencode:2
 RUN apk add --no-cache git nodejs npm   # or `apt-get install -y ...` on a Debian base
 ```
 
@@ -131,7 +146,7 @@ stays generated and ignored):
 
 ```text
 och-template/
-  template.json   required; optional "shmSize"
+  template.json   required; optional "shmSize" and "allowShell"
   Dockerfile      optional; built as och-template-project-defined
   opencode.json   optional; mounted read-only
   AGENTS.md       optional; installed as the agent's global instructions
@@ -198,6 +213,9 @@ random id in `.och/config.json` (never committed — `och` writes `.och/.gitigno
   therefore impossible; install tools in the template's Dockerfile instead.
 - The project is mounted read-write; additional directories, config and keys read-only; the
   Docker socket never.
+- Each container runs its own opencode server (`--standalone`), so instances never share
+  sessions or state.
+- A permission baseline keeps the agent inside the project (see [Permissions](#permissions)).
 - `HOME` points at the project volume, so opencode data and caches stay per project.
 
 ## Development
