@@ -25,7 +25,7 @@ var runner = new OpenCodeRunner(
     new JsonConfigStore(environment, fileSystem),
     runtime,
     new JsonTemplateStore(environment, fileSystem),
-    new DockerImageBuilder(),
+    new DockerImageBuilder(output),
     new ConsoleConfirmation(),
     environment,
     fileSystem,

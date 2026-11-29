@@ -31,6 +31,16 @@ public static class DockerArgvBuilder
     public static IReadOnlyList<string> Exec(OpenCodeRun run, IReadOnlyList<string> command) =>
         ["docker", "exec", "-it", run.ContainerName, .. command];
 
+    /// <summary>Checks the volume can be written by the run user; prints "prepared" when it can.</summary>
+    public static IReadOnlyList<string> VolumeIsPrepared(OpenCodeRun run) =>
+    [
+        "docker", "run", "--rm", "--user", $"{run.Uid}:{run.Gid}",
+        "--entrypoint", "sh",
+        "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
+        run.Image,
+        "-c", $"touch {OpenCodeRun.HomeDirectory}/.och-writable && echo prepared",
+    ];
+
     /// <summary>The interactive opencode container.</summary>
     public static IReadOnlyList<string> Run(OpenCodeRun run)
     {

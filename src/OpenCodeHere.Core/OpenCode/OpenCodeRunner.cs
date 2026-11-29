@@ -134,23 +134,23 @@ public sealed class OpenCodeRunner(
         return await runtime.ExecAsync(run.Value!.Run, command, cancellationToken);
     }
 
-    /// <summary>Prints the project's container, volume, template, and image.</summary>
-    public async Task<Result<int>> InfoAsync(string? directory, CancellationToken cancellationToken)
+    /// <summary>Prints the project's container, volume, template, and image. Never builds.</summary>
+    public Result<int> Info(string? directory)
     {
-        var run = await PrepareAsync(directory, template: null, allowSwitch: false, cancellationToken);
-        if (!run.IsSuccess)
+        var described = Describe(directory);
+        if (!described.IsSuccess)
         {
-            return run.Failure!.Value;
+            return described.Failure!.Value;
         }
 
-        var openCodeRun = run.Value!.Run;
-        var template = run.Value!.Template ?? "(none)";
+        var (project, template) = described.Value!;
 
-        output.WriteLine($"project:   {openCodeRun.ProjectDirectory}");
-        output.WriteLine($"template:  {template}");
-        output.WriteLine($"image:     {openCodeRun.Image}");
-        output.WriteLine($"container: {openCodeRun.ContainerName}");
-        output.WriteLine($"volume:    {openCodeRun.VolumeName}");
+        var image = template is null ? OpenCodeRun.DefaultImage : $"och-template-{template}";
+        output.WriteLine($"project:   {project.Directory}");
+        output.WriteLine($"template:  {template ?? "(none)"}");
+        output.WriteLine($"image:     {image}");
+        output.WriteLine($"container: {project.ContainerName}");
+        output.WriteLine($"volume:    {project.VolumeName}");
         return 0;
     }
 
@@ -160,13 +160,23 @@ public sealed class OpenCodeRunner(
     /// </summary>
     public async Task<Result<int>> DestroyAsync(string? directory, bool removeVolumes, CancellationToken cancellationToken)
     {
-        var run = await PrepareAsync(directory, template: null, allowSwitch: false, cancellationToken);
-        if (!run.IsSuccess)
+        var described = Describe(directory);
+        if (!described.IsSuccess)
         {
-            return run.Failure!.Value;
+            return described.Failure!.Value;
         }
 
-        var openCodeRun = run.Value!.Run;
+        var project = described.Value!.Project;
+        var openCodeRun = new OpenCodeRun
+        {
+            Image = OpenCodeRun.DefaultImage,
+            ProjectDirectory = project.Directory,
+            ContainerName = project.ContainerName,
+            VolumeName = project.VolumeName,
+            Uid = environment.Uid,
+            Gid = environment.Gid,
+            Secrets = new SecretInputs(null, null, null),
+        };
 
         var removed = await runtime.RemoveContainerAsync(openCodeRun, cancellationToken);
         if (!removed.IsSuccess)
@@ -190,12 +200,8 @@ public sealed class OpenCodeRunner(
         return 0;
     }
 
-    /// <summary>Loads the project, resolves its template, builds its image, and builds the run.</summary>
-    private async Task<Result<(OpenCodeRun Run, string? Template)>> PrepareAsync(
-        string? directory,
-        string? template,
-        bool allowSwitch,
-        CancellationToken cancellationToken)
+    /// <summary>Loads the project and resolves its template. Never builds or mounts anything.</summary>
+    private Result<(Project Project, string? Template)> Describe(string? directory)
     {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -214,6 +220,27 @@ public sealed class OpenCodeRunner(
         }
 
         var project = opened.Value!;
+        var configured = project.Config.Template;
+        return configured is not null && templates.Find(configured) is null
+            ? UnknownTemplate(configured)
+            : (project, configured);
+    }
+
+    /// <summary>Loads the project, resolves its template, builds its image, and builds the run.</summary>
+    private async Task<Result<(OpenCodeRun Run, string? Template)>> PrepareAsync(
+        string? directory,
+        string? template,
+        bool allowSwitch,
+        CancellationToken cancellationToken)
+    {
+        var described = Describe(directory);
+        if (!described.IsSuccess)
+        {
+            return described.Failure!.Value;
+        }
+
+        var project = described.Value!.Project;
+        var projectDirectory = project.Directory;
         var selected = ResolveTemplate(project, template, allowSwitch);
         if (!selected.IsSuccess)
         {
