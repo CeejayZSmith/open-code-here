@@ -15,9 +15,17 @@ pinned one.
 
 ## Licensing
 
-The container tries to license Unity on start. Check with `unity license status`. If it is
-not active, do not attempt to fix it yourself or supply credentials — tell the user, since
-activation needs their account. Unity Personal generally cannot be activated unattended.
+Check with `unity license status`. If no license is active, do **not** try to fix it
+yourself or ask for credentials: the Unity CLI has no password sign-in, and activation
+needs the user's account. Tell the user which path fits and let them choose:
+
+- `unity auth login` — prints a URL; the user signs in. Required before a *subscription*
+  serial can be activated.
+- `unity license activate --serial <serial>` — works without sign-in for perpetual/legacy
+  serials only.
+- `UNITY_LICENSE_FILE` (a `.ulf`) is activated automatically by the container on start.
+
+Never put credentials in project files or commit them.
 
 ## Working with the project
 
