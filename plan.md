@@ -226,6 +226,8 @@ och --template T         run with a template (prompts to switch if it differs)
 och rebuild              rebuild the image and container, then run
 och destroy              remove the project's container
 och destroy --volumes    also remove the project volume (deletes opencode data)
+och exec -- <command>    run a command inside the project's running container
+och info                 show the project's container, volume, template, and image
 och --dry-run            print the docker command that would run, and exit
 och version              print version
 och help                 print help

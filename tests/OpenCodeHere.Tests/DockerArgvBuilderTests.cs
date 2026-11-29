@@ -70,6 +70,25 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
+    public void Run_PassesShmSizeOnlyWhenSet()
+    {
+        Assert.DoesNotContain("--shm-size", DockerArgvBuilder.Run(Run()));
+
+        var argv = DockerArgvBuilder.Run(Run() with { ShmSize = "1g" });
+        var index = Array.IndexOf(argv.ToArray(), "--shm-size");
+        Assert.True(index >= 0);
+        Assert.Equal("1g", argv[index + 1]);
+    }
+
+    [Fact]
+    public void Exec_AttachesToTheNamedContainer()
+    {
+        var argv = DockerArgvBuilder.Exec(Run(), ["unity", "auth", "login"]);
+
+        Assert.Equal(["docker", "exec", "-it", "och-abc", "unity", "auth", "login"], argv);
+    }
+
+    [Fact]
     public void Run_LeavesTemplateImagesOwnEntrypoint()
     {
         var argv = DockerArgvBuilder.Run(Run() with { Image = "och-template-unity", UseImageEntrypoint = true });

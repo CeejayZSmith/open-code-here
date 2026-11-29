@@ -6,6 +6,9 @@ public sealed class ParsedArgs
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
     private readonly HashSet<string> _flags = new(StringComparer.Ordinal);
 
+    /// <summary>Tokens after <c>--</c>, passed through verbatim.</summary>
+    public List<string> Rest { get; } = [];
+
     public string? Positional { get; set; }
 
     public bool IsSet(string name) => _flags.Contains(name);

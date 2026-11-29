@@ -35,7 +35,8 @@ public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem file
         }
 
         // Parse now so a malformed manifest fails loudly instead of silently.
-        JsonSerializer.Deserialize(fileSystem.ReadAllText(manifest), TemplateManifestJsonContext.Default.TemplateManifest);
+        var parsed = JsonSerializer.Deserialize(
+            fileSystem.ReadAllText(manifest), TemplateManifestJsonContext.Default.TemplateManifest);
 
         return new Template(
             Name: name,
@@ -44,7 +45,8 @@ public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem file
             OpencodeConfig: Existing(Path.Combine(directory, "opencode.json")),
             KeysDirectory: Existing(Path.Combine(directory, "keys")),
             EnvFile: EnvFor(name),
-            AgentsFile: Existing(Path.Combine(directory, "AGENTS.md")));
+            AgentsFile: Existing(Path.Combine(directory, "AGENTS.md")),
+            ShmSize: parsed?.ShmSize);
     }
 
     private IEnumerable<string> Roots =>

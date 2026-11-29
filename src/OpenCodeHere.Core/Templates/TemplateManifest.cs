@@ -14,4 +14,12 @@ public sealed record TemplateManifest
 
     [JsonPropertyName("description")]
     public string? Description { get; init; }
+
+    /// <summary>
+    /// Size of <c>/dev/shm</c> for the container, e.g. <c>"1g"</c>. Docker defaults to 64 MB,
+    /// which is too small for some tools (Unity's Editor needs at least 1 GB). When omitted
+    /// no <c>--shm-size</c> is passed and Docker's default applies.
+    /// </summary>
+    [JsonPropertyName("shmSize")]
+    public string? ShmSize { get; init; }
 }

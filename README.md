@@ -48,6 +48,8 @@ always passed explicitly with `--project-directory`; a bare path is rejected.
 | `och rebuild`    | rebuild the image and container, then run          |
 | `och destroy`    | remove the project's container                     |
 | `och destroy --volumes` | also remove the project volume (deletes data) |
+| `och exec -- CMD` | run a command inside the project's running container |
+| `och info`       | show the project's container, volume, template, and image |
 | `och --dry-run`  | print the docker command that would run, then exit |
 | `och version`    | print version                                      |
 | `och help`       | print help                                         |
@@ -183,8 +185,8 @@ work; they're ignored with a warning.
   inside the container:
 
   ```sh
-  docker exec -it <container> unity auth login --insecure-storage
-  docker exec -it <container> unity license activate --serial "$UNITY_SERIAL"
+  och exec -- unity auth login --insecure-storage
+  och exec -- unity license activate --serial "$UNITY_SERIAL"
   ```
 
   `--insecure-storage` is required because the container has no keyring.

@@ -42,8 +42,8 @@ license_unity() {
   if [ -n "${UNITY_SERIAL:-}" ]; then
     timeout 120 unity license activate --serial "$UNITY_SERIAL" --non-interactive && return 0
     echo "och: serial activation failed. A subscription serial needs a sign-in first:" >&2
-    echo "och:   docker exec -it <container> unity auth login --insecure-storage" >&2
-    echo "och:   docker exec -it <container> unity license activate --serial \$UNITY_SERIAL" >&2
+    echo "och:   och exec -- unity auth login --insecure-storage" >&2
+    echo "och:   och exec -- unity license activate --serial \$UNITY_SERIAL" >&2
     return 0
   fi
 

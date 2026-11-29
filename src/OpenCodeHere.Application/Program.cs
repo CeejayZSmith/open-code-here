@@ -56,6 +56,19 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
         .WithOption("template", "initialize with a built-in template")
         .WithHandler((parsed, context) =>
             new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Get("project-directory"), parsed.Get("template")), context)))
+    .Add(CommandBuilder.Create("exec", "Run a command inside the project's container")
+        .WithOption("project-directory", "project directory (default: current)")
+        .WithArgument("command (pass after --)")
+        .WithHandler((parsed, context) =>
+            new ExecCommand(runner).ExecuteAsync(
+                new ExecArgs(
+                    parsed.Get("project-directory"),
+                    parsed.Rest.Count > 0 ? parsed.Rest : parsed.Positional is null ? [] : [parsed.Positional]),
+                context)))
+    .Add(CommandBuilder.Create("info", "Show the project's container, volume, and image")
+        .WithOption("project-directory", "project directory (default: current)")
+        .WithHandler((parsed, context) =>
+            new InfoCommand(runner).ExecuteAsync(new InfoArgs(parsed.Get("project-directory")), context)))
     .Add(CommandBuilder.Create("destroy", "Remove the project's container")
         .WithOption("project-directory", "project directory (default: current)")
         .WithFlag("volumes", "also remove the project volume (deletes opencode data)")

@@ -76,13 +76,20 @@ internal sealed class FakeRuntime : IContainerRuntime
 
     public int RemoveVolumeCount { get; private set; }
 
+    public List<string> Executed { get; } = [];
+
     public Task<Result<bool>> RemoveVolumeAsync(OpenCodeRun run, CancellationToken cancellationToken)
     {
         RemoveVolumeCount++;
         return Task.FromResult(Result<bool>.Ok(true));
     }
-}
 
+    public Task<int> ExecAsync(OpenCodeRun run, IReadOnlyList<string> command, CancellationToken cancellationToken)
+    {
+        Executed.AddRange(command);
+        return Task.FromResult(ExitCode);
+    }
+}
 internal sealed class FakeTemplates : ITemplateStore
 {
     public Dictionary<string, Template> Templates { get; } = new(StringComparer.Ordinal);

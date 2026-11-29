@@ -23,8 +23,8 @@ try `--username`/`--password`. When a license is needed, tell the user which pat
 
 - **Subscription serial** (e.g. `F4-…`): needs a one-time sign-in, then the serial:
   ```sh
-  unity auth login --insecure-storage   # prints a URL to open in a browser
-  unity license activate --serial <serial>
+  och exec -- unity auth login --insecure-storage   # prints a URL to open in a browser
+  unity license activate --serial <serial>   # or: och exec -- unity license activate --serial <serial>
   ```
 - **Perpetual/legacy serial**: `unity license activate --serial <serial>` — no sign-in.
 - **`.ulf` license file**: set `UNITY_LICENSE_FILE`; the container activates it on start.

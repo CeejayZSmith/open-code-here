@@ -28,6 +28,9 @@ public sealed class DockerContainerRuntime : IContainerRuntime
     public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
         Task.Run(() => ProcessRunner.Run(DockerArgvBuilder.Run(run), inheritTerminal: true).ExitCode, cancellationToken);
 
+    public Task<int> ExecAsync(OpenCodeRun run, IReadOnlyList<string> command, CancellationToken cancellationToken) =>
+        Task.Run(() => ProcessRunner.Run(DockerArgvBuilder.Exec(run, command), inheritTerminal: true).ExitCode, cancellationToken);
+
     public Task<Result<bool>> RemoveContainerAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
         Task.Run(() =>
         {

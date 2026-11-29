@@ -14,6 +14,9 @@ public interface IContainerRuntime
     /// <summary>Runs opencode attached to the terminal and returns its exit code.</summary>
     Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken);
 
+    /// <summary>Runs a command inside the project's running container, attached to the terminal.</summary>
+    Task<int> ExecAsync(OpenCodeRun run, IReadOnlyList<string> command, CancellationToken cancellationToken);
+
     /// <summary>Force-removes any container left with the run's name (normally a no-op).</summary>
     Task<Result<bool>> RemoveContainerAsync(OpenCodeRun run, CancellationToken cancellationToken);
 
