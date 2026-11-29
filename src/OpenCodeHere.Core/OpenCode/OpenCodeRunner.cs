@@ -86,10 +86,10 @@ public sealed class OpenCodeRunner(
     }
 
     /// <summary>
-    /// Adds one or more host directories to an initialized project as read-only mounts,
-    /// at <c>/additional/&lt;name&gt;</c>. Already-present directories are skipped.
+    /// Adds a host directory to an initialized project as a read-only mount at
+    /// <c>/additional/&lt;name&gt;</c>. A directory that is already mounted is a no-op.
     /// </summary>
-    public Result<int> AddAdditionalDirectories(string? directory, IReadOnlyList<string> directories)
+    public Result<int> AddAdditionalDirectory(string? directory, string? additionalDirectory)
     {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -97,12 +97,12 @@ public sealed class OpenCodeRunner(
             return Failure.Usage($"project directory does not exist: {projectDirectory}");
         }
 
-        if (directories.Count == 0)
+        if (additionalDirectory is null)
         {
-            return Failure.Usage("no directory given; pass --additional-directory <dir> (repeatable)");
+            return Failure.Usage("no directory given; usage: och add-additional-directory <dir>");
         }
 
-        var resolved = ResolveAdditionalDirectories(directories);
+        var resolved = ResolveAdditionalDirectories([additionalDirectory]);
         if (!resolved.IsSuccess)
         {
             return resolved.Failure!.Value;
@@ -120,23 +120,20 @@ public sealed class OpenCodeRunner(
         }
 
         var project = opened.Value!;
-        var merged = MergeAdditionalDirectories(project.Config.AdditionalDirectories, resolved.Value!);
-        if (merged.Count == project.Config.AdditionalDirectories.Count)
+        var added = resolved.Value![0];
+        if (project.Config.AdditionalDirectories.Contains(added, StringComparer.Ordinal))
         {
-            output.WriteError("No new directories added; they are already mounted.");
+            output.WriteError($"{added} is already mounted at {AdditionalTarget(added)}.");
             return Result<int>.Ok(0);
         }
 
+        var merged = MergeAdditionalDirectories(project.Config.AdditionalDirectories, [added]);
         if (!projects.SaveAdditionalDirectories(project, merged).IsSuccess)
         {
             return Failure.Generic($"could not save additional directories for {projectDirectory}");
         }
 
-        foreach (var added in merged.Except(project.Config.AdditionalDirectories, StringComparer.Ordinal))
-        {
-            output.WriteLine($"Added read-only directory {added} at {AdditionalTarget(added)}");
-        }
-
+        output.WriteLine($"Added read-only directory {added} at {AdditionalTarget(added)}");
         return Result<int>.Ok(0);
     }
 

@@ -47,7 +47,7 @@ public static class Help
         foreach (var (name, text) in command.Options)
         {
             var label = command.TakesValue(name) ? $"--{name} VALUE" : $"--{name}";
-            writer.WriteLine($"  {label,-26} {text}");
+            writer.WriteLine($"  {label,-32} {text}");
         }
     }
 }

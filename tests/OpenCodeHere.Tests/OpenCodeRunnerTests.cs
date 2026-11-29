@@ -110,7 +110,7 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
-    public void AddAdditionalDirectories_ToInitializedProject_PersistsMergedList()
+    public void AddAdditionalDirectory_ToInitializedProject_PersistsIt()
     {
         _files.Directories.Add("/docs-source");
         _projects.Project = _projects.Project with
@@ -118,7 +118,7 @@ public sealed class OpenCodeRunnerTests
             Config = _projects.Project.Config with { AdditionalDirectories = ["/existing"] },
         };
 
-        var result = Runner().AddAdditionalDirectories("/project", ["/docs-source"]);
+        var result = Runner().AddAdditionalDirectory("/project", "/docs-source");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(["/existing", "/docs-source"], _projects.SavedAdditionalDirectories);
@@ -126,7 +126,7 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
-    public void AddAdditionalDirectories_AlreadyPresent_IsNoOp()
+    public void AddAdditionalDirectory_AlreadyPresent_IsNoOp()
     {
         _files.Directories.Add("/docs-source");
         _projects.Project = _projects.Project with
@@ -134,7 +134,7 @@ public sealed class OpenCodeRunnerTests
             Config = _projects.Project.Config with { AdditionalDirectories = ["/docs-source"] },
         };
 
-        var result = Runner().AddAdditionalDirectories("/project", ["/docs-source"]);
+        var result = Runner().AddAdditionalDirectory("/project", "/docs-source");
 
         Assert.True(result.IsSuccess);
         Assert.Null(_projects.SavedAdditionalDirectories);
@@ -142,29 +142,29 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
-    public void AddAdditionalDirectories_MissingDirectory_IsUsageFailure()
+    public void AddAdditionalDirectory_MissingDirectory_IsUsageFailure()
     {
-        var result = Runner().AddAdditionalDirectories("/project", ["/nope"]);
+        var result = Runner().AddAdditionalDirectory("/project", "/nope");
 
         Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
         Assert.Null(_projects.SavedAdditionalDirectories);
     }
 
     [Fact]
-    public void AddAdditionalDirectories_NoDirectories_IsUsageFailure()
+    public void AddAdditionalDirectory_NoDirectory_IsUsageFailure()
     {
-        var result = Runner().AddAdditionalDirectories("/project", []);
+        var result = Runner().AddAdditionalDirectory("/project", null);
 
         Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
     }
 
     [Fact]
-    public void AddAdditionalDirectories_UninitializedProject_IsNotInitialized()
+    public void AddAdditionalDirectory_UninitializedProject_IsNotInitialized()
     {
         _files.Directories.Add("/docs-source");
         _projects.Initialized = false;
 
-        var result = Runner().AddAdditionalDirectories("/project", ["/docs-source"]);
+        var result = Runner().AddAdditionalDirectory("/project", "/docs-source");
 
         Assert.Equal(FailureKind.NotInitialized, result.Failure!.Value.Kind);
         Assert.Contains("och init /project", result.Failure!.Value.Message);

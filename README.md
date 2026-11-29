@@ -35,14 +35,15 @@ in `.och/config.json`:
 
 ```sh
 och init --additional-directory ~/code/project
-och init --additional-directory ~/code/a --additional-directory ~/code/b   # repeatable
 ```
 
-`och init` fails if the project is already initialized. To add (or add more) directories
-later, use `och add-additional-directory` (repeat the flag for several):
+`och init` fails if the project is already initialized. To add another directory later, pass
+it to `och add-additional-directory`; add `--project-directory` to target a project other
+than the current one:
 
 ```sh
-och add-additional-directory --additional-directory ~/code/source
+och add-additional-directory ~/code/source
+och add-additional-directory ~/code/other --project-directory ~/code/docs
 ```
 
 | Command | |

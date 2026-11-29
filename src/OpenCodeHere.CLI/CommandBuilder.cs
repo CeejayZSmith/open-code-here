@@ -129,7 +129,7 @@ public sealed class CommandBuilder
     {
         var flags = string.Concat(_flags.Select(f => $" [--{f.Name}]"))
             + string.Concat(_options.Select(o => $" [--{o.Name} VALUE]"));
-        var argument = ArgumentHelp is null ? string.Empty : " [<argument>]";
+        var argument = ArgumentHelp is null ? string.Empty : " <value>";
         return $"{Name}{flags}{argument}";
     }
 }
