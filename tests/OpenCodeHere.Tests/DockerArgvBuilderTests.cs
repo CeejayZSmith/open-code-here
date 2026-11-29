@@ -115,6 +115,21 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
+    public void Run_RunsAStandaloneServerAfterTheImage()
+    {
+        // Stock image: --standalone follows the image so it reaches the opencode entrypoint.
+        var stock = DockerArgvBuilder.Run(Run());
+        var stockImage = Array.IndexOf(stock.ToArray(), OpenCodeRun.DefaultImage);
+        Assert.True(stockImage >= 0);
+        Assert.Equal("--standalone", stock[stockImage + 1]);
+
+        // Template image: its entrypoint forwards "$@" to opencode.
+        var template = DockerArgvBuilder.Run(Run() with { Image = "och-template-unity", UseImageEntrypoint = true });
+        var templateImage = Array.IndexOf(template.ToArray(), "och-template-unity");
+        Assert.Equal("--standalone", template[templateImage + 1]);
+    }
+
+    [Fact]
     public void Ownership_OverridesEntrypointAndRunsAsRoot()
     {
         var argv = DockerArgvBuilder.Ownership(Run());

@@ -132,6 +132,11 @@ public static class DockerArgvBuilder
 
         argv.Add(run.Image);
 
+        // Run opencode 2 with a private server inside this container instead of
+        // discovering/starting a shared one, so every och container is its own
+        // isolated instance. Template entrypoints forward "$@" to opencode.
+        argv.Add("--standalone");
+
         return argv;
     }
 }
