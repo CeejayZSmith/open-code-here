@@ -25,8 +25,9 @@ To work on another directory without leaving the current one, pass `--project-di
 och --project-directory ~/code/project
 ```
 
-Add `--template dotnet` or `--template unity` to `init` for a stack-specific image.
-`och` only runs in an initialized directory; `och help` lists every command.
+Add `--template dotnet`, `--template node` or `--template unity` to `init` for a
+stack-specific image. `och` only runs in an initialized directory; `och help` lists every
+command.
 
 To give the agent **read-only** access to other sources on the host — for example running
 `och` in a docs repo while documenting a separate source tree — pass `--additional-directory`
@@ -76,10 +77,22 @@ Keeps your API keys out of `docker inspect` — reference them from `opencode.js
 
 ## Templates
 
-Templates add a stack image, extra config, and agent instructions. `dotnet` and `unity`
-ship built in; put your own under `~/.config/och/templates/<name>/` with a
+Templates add a stack image, extra config, and agent instructions. `dotnet`, `node` and
+`unity` ship built in; put your own under `~/.config/och/templates/<name>/` with a
 `template.json`, and optionally a `Dockerfile`, `opencode.json`, `keys/`, `AGENTS.md` or
 `env.example`.
+
+Containers run as your unprivileged UID with `no-new-privileges`, so the agent **cannot**
+install packages at runtime (`apk`, `apt-get`, `npm -g`). Anything it needs must be baked
+into the template's `Dockerfile` — every built-in template installs `git`, and add your own
+tools there:
+
+```dockerfile
+FROM ghcr.io/anomalyco/opencode:latest
+RUN apk add --no-cache git nodejs npm   # or `apt-get install -y ...` on a Debian base
+```
+
+Then `och rebuild` to pick up the change.
 
 ### Unity
 
@@ -115,8 +128,9 @@ A missing licence never blocks opencode; Unity commands just refuse to run.
 Each project gets a container `och-<id>` and a volume `och-<id>-data`, both named from a
 random id in `.och/config.json` (never committed — `och` writes `.och/.gitignore` with `*`).
 
-- Containers run as **your UID/GID**, never root — the only root step is a one-off `chown`
-  when a volume is first created.
+- Containers run as **your UID/GID**, never root, with `no-new-privileges` — the only root
+  step is a one-off `chown` when a volume is first created. Runtime package installs are
+  therefore impossible; install tools in the template's Dockerfile instead.
 - The project is mounted read-write; additional directories, config and keys read-only; the
   Docker socket never.
 - `HOME` points at the project volume, so opencode data and caches stay per project.
