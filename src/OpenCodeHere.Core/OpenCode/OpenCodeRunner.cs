@@ -43,6 +43,19 @@ public sealed class OpenCodeRunner(
             return additional.Failure!.Value;
         }
 
+        var project = templates.FindProject(projectDirectory);
+        if (!project.IsSuccess)
+        {
+            return project.Failure!.Value;
+        }
+
+        if (project.Value is not null && template is not null)
+        {
+            return Failure.Usage(
+                $"'{projectDirectory}' defines its own template in och-template/; "
+                + "initialize without --template, or remove och-template/ first");
+        }
+
         if (template is not null && templates.Find(template) is null)
         {
             return UnknownTemplate(template);
@@ -78,7 +91,8 @@ public sealed class OpenCodeRunner(
         }
 
         var message = $"Initialized empty OpenCodeHere project in {Path.Combine(projectDirectory, ".och")}"
-            + (template is null ? string.Empty : $" (template: {template})");
+            + (template is null ? string.Empty : $" (template: {template})")
+            + (project.Value is null ? string.Empty : $" (using project template och-template/)");
         foreach (var added in created.Config.AdditionalDirectories)
         {
             message += $"{Environment.NewLine}  read-only {added} at {AdditionalTarget(added)}";
@@ -278,13 +292,34 @@ public sealed class OpenCodeRunner(
 
     /// <summary>
     /// Copies a built-in template into the user template directory so it can be customised.
-    /// The copy shadows the built-in, so the user edits their own files from then on.
+    /// The copy shadows the built-in, so the user edits their own files from then on. With
+    /// <paramref name="toProject"/>, the copy goes into the project's committed
+    /// <c>och-template/</c> instead, so it travels with the project.
     /// </summary>
-    public Result<int> CopyTemplate(string? name)
+    public Result<int> CopyTemplate(string? name, bool toProject = false, string? directory = null)
     {
         if (name is null)
         {
             return Failure.Usage("no template name given; usage: och copy-template <name>");
+        }
+
+        if (toProject)
+        {
+            var projectDirectory = ResolveDirectory(directory);
+            if (!fileSystem.DirectoryExists(projectDirectory))
+            {
+                return Failure.Usage($"project directory does not exist: {projectDirectory}");
+            }
+
+            var copiedToProject = templates.CopyToProject(name, projectDirectory);
+            if (!copiedToProject.IsSuccess)
+            {
+                return copiedToProject.Failure!.Value;
+            }
+
+            output.WriteLine($"Copied built-in template '{name}' to {copiedToProject.Value}.");
+            output.WriteLine("Commit och-template/, edit it, then run 'och rebuild' to use the changes.");
+            return Result<int>.Ok(0);
         }
 
         var copied = templates.CopyToUser(name);
@@ -307,11 +342,27 @@ public sealed class OpenCodeRunner(
             return described.Failure!.Value;
         }
 
-        var (project, template) = described.Value!;
+        var resolvedProject = described.Value!;
+        var project = resolvedProject.Project;
+        var projectTemplate = resolvedProject.ProjectTemplate;
+        var configured = resolvedProject.ConfiguredTemplate;
 
-        var image = template is null ? OpenCodeRun.DefaultImage : $"och-template-{template}";
+        var templateLabel = projectTemplate is not null
+            ? $"{Template.ProjectName} (och-template/)"
+            : configured ?? "(none)";
+        var image = projectTemplate is not null
+            ? projectTemplate.ImageTag
+            : configured is null
+                ? OpenCodeRun.DefaultImage
+                : $"och-template-{configured}";
+
         output.WriteLine($"project:   {project.Directory}");
-        output.WriteLine($"template:  {template ?? "(none)"}");
+        output.WriteLine($"template:  {templateLabel}");
+        if (projectTemplate is not null && configured is not null)
+        {
+            output.WriteLine($"configured:{configured} (superseded by och-template/)");
+        }
+
         output.WriteLine($"image:     {image}");
         output.WriteLine($"container: {project.ContainerName}");
         output.WriteLine($"volume:    {project.VolumeName}");
@@ -369,8 +420,8 @@ public sealed class OpenCodeRunner(
         return Result<int>.Ok(0);
     }
 
-    /// <summary>Loads the project and resolves its template. Never builds or mounts anything.</summary>
-    private Result<(Project Project, string? Template)> Describe(string? directory)
+    /// <summary>Loads the project and resolves its templates. Never builds or mounts anything.</summary>
+    private Result<ResolvedProject> Describe(string? directory)
     {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -389,11 +440,24 @@ public sealed class OpenCodeRunner(
         }
 
         var project = opened.Value!;
+
+        var projectTemplate = templates.FindProject(projectDirectory);
+        if (!projectTemplate.IsSuccess)
+        {
+            return projectTemplate.Failure!.Value;
+        }
+
         var configured = project.Config.Template;
-        return configured is not null && templates.Find(configured) is null
-            ? UnknownTemplate(configured)
-            : Result<(Project Project, string? Template)>.Ok((project, configured));
+        if (projectTemplate.Value is null && configured is not null && templates.Find(configured) is null)
+        {
+            return UnknownTemplate(configured);
+        }
+
+        return Result<ResolvedProject>.Ok(new ResolvedProject(project, projectTemplate.Value, configured));
     }
+
+    /// <summary>A loaded project plus its templates: the committed one, and any configured name.</summary>
+    private sealed record ResolvedProject(Project Project, Template? ProjectTemplate, string? ConfiguredTemplate);
 
     /// <summary>Loads the project, resolves its template, builds its image, and builds the run.</summary>
     private async Task<Result<(OpenCodeRun Run, string? Template)>> PrepareAsync(
@@ -408,16 +472,21 @@ public sealed class OpenCodeRunner(
             return described.Failure!.Value;
         }
 
-        var project = described.Value!.Project;
-        var projectDirectory = project.Directory;
-        var selected = ResolveTemplate(project, template, allowSwitch);
-        if (!selected.IsSuccess)
+        var resolvedProject = described.Value!;
+        var project = resolvedProject.Project;
+
+        var selection = ResolveTemplate(resolvedProject, template, allowSwitch);
+        if (!selection.IsSuccess)
         {
-            return selected.Failure!.Value;
+            return selection.Failure!.Value;
         }
 
-        var resolved = selected.Value is null ? null : templates.Find(selected.Value)!;
-        WarnIfShadowed(selected.Value);
+        var resolved = selection.Value;
+        if (resolved is not null)
+        {
+            WarnIfShadowed(resolved.Name);
+        }
+
         var image = resolved is null
             ? Result<string?>.Ok(null)
             : await images.EnsureImageAsync(resolved, cancellationToken);
@@ -434,7 +503,7 @@ public sealed class OpenCodeRunner(
             AgentsFile = resolved?.AgentsFile,
             ShmSize = resolved?.ShmSize,
             ReadOnlyMounts = [.. project.Config.AdditionalDirectories.Select(AdditionalMount)],
-            ProjectDirectory = projectDirectory,
+            ProjectDirectory = project.Directory,
             ContainerName = project.ContainerName,
             VolumeName = project.VolumeName,
             Uid = environment.Uid,
@@ -444,7 +513,7 @@ public sealed class OpenCodeRunner(
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
             },
-        }, selected.Value));
+        }, resolved?.Name));
     }
 
     /// <summary>A template's opencode.json and keys replace the user-level ones.</summary>
@@ -458,26 +527,62 @@ public sealed class OpenCodeRunner(
                 SecretsEnvPath = template.EnvFile ?? user.SecretsEnvPath,
             };
 
-    /// <summary>Picks the template and persists a switch once the user agrees to it.</summary>
-    private Result<string?> ResolveTemplate(Project project, string? requested, bool allowSwitch)
+    /// <summary>
+    /// Picks the template to run. A project-defined template always wins: naming another
+    /// template is refused, and a previously configured one prompts (once) before the project
+    /// template replaces it. Otherwise the named template is used, persisting a switch the
+    /// user agrees to.
+    /// </summary>
+    private Result<Template?> ResolveTemplate(ResolvedProject resolved, string? requested, bool allowSwitch)
     {
-        var configured = project.Config.Template;
+        var configured = resolved.ConfiguredTemplate;
+        var project = resolved.Project;
+
+        if (resolved.ProjectTemplate is { } projectTemplate)
+        {
+            if (requested is not null)
+            {
+                return Failure.Usage(
+                    $"'{project.Directory}' uses its own template (och-template/); "
+                    + "remove it to switch templates");
+            }
+
+            // A previously chosen named template is superseded by the committed one. Confirm
+            // once so a plain `och` does not silently change environment; the answer is not
+            // persisted, so deleting och-template/ does not fall back to the old template.
+            if (configured is not null && !allowSwitch)
+            {
+                var confirmed = confirmation.Confirm(
+                    $"project now defines och-template/; replace the configured template '{configured}'? [y/N] ");
+                if (!confirmed.IsSuccess)
+                {
+                    return confirmed.Failure!.Value;
+                }
+
+                if (!confirmed.Value)
+                {
+                    output.WriteError($"project keeps template '{configured}'; remove och-template/ to use it.");
+                    return new Failure(FailureKind.Generic, string.Empty);
+                }
+            }
+
+            return Result<Template?>.Ok(projectTemplate);
+        }
 
         if (requested is null)
         {
-            return configured is not null && templates.Find(configured) is null
-                ? UnknownTemplate(configured)
-                : Result<string?>.Ok(configured);
+            return Result<Template?>.Ok(configured is null ? null : templates.Find(configured));
         }
 
-        if (templates.Find(requested) is null)
+        var requestedTemplate = templates.Find(requested);
+        if (requestedTemplate is null)
         {
             return UnknownTemplate(requested);
         }
 
         if (configured == requested)
         {
-            return Result<string?>.Ok(requested);
+            return Result<Template?>.Ok(requestedTemplate);
         }
 
         if (configured is not null && !allowSwitch)
@@ -497,12 +602,14 @@ public sealed class OpenCodeRunner(
         }
 
         return projects.SaveTemplate(project, requested).IsSuccess
-            ? InformTemplate(requested)
+            ? InformTemplate(requestedTemplate)
             : Failure.Generic($"could not save template for {project.Directory}");
     }
 
     private Failure UnknownTemplate(string name) =>
-        Failure.Usage($"unknown template '{name}' (available: {string.Join(", ", templates.Available)})");
+        Failure.Usage(
+            $"unknown template '{name}' (available: {string.Join(", ", templates.Available)}"
+            + $"; or commit one in och-template/ for this project)");
 
     /// <summary>Tells the user when their own template replaces a built-in one of the same name.</summary>
     private void WarnIfShadowed(string? name)
@@ -519,10 +626,10 @@ public sealed class OpenCodeRunner(
         return Result<int>.Ok(0);
     }
 
-    private Result<string?> InformTemplate(string name)
+    private Result<Template?> InformTemplate(Template template)
     {
-        output.WriteError($"Using template '{name}'.");
-        return Result<string?>.Ok(name);
+        output.WriteError($"Using template '{template.Name}'.");
+        return Result<Template?>.Ok(template);
     }
 
     /// <summary>Quotes an argument for a POSIX shell, leaving ordinary tokens bare.</summary>
