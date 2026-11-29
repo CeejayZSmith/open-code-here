@@ -189,6 +189,22 @@ work; they're ignored with a warning.
   och exec -- unity license activate --serial "$UNITY_SERIAL"
   ```
 
+  Don't know your serial? It's inside the `Unity_lic.ulf` from a machine you've already
+  activated. Extract it on the host (it's the `<Main Value="…">` under `<Serial>`):
+
+  ```sh
+  # Linux
+  grep -o 'Main Value="[^"]*"' ~/.local/share/unity3d/Unity/Unity_lic.ulf | sed 's/.*Value="//; s/"$//'
+  # macOS
+  grep -o 'Main Value="[^"]*"' "/Library/Application Support/Unity/Unity_lic.ulf" | sed 's/.*Value="//; s/"$//'
+  # Windows (PowerShell)
+  Select-String -Path 'C:\ProgramData\Unity\Unity_lic.ulf' -Pattern 'Main Value="([^"]+)"' |
+    % { $_.Matches.Groups[1].Value }
+  ```
+
+  Copy the `F4-…` value into `~/.config/och/templates/unity/.env` as `UNITY_SERIAL=…`, and
+  the container reactivates automatically on each start.
+
   `--insecure-storage` is required because the container has no keyring.
 
 A failed or missing licence never blocks opencode; Unity commands just refuse to run until

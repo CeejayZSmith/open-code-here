@@ -24,10 +24,27 @@ try `--username`/`--password`. When a license is needed, tell the user which pat
 - **Subscription serial** (e.g. `F4-…`): needs a one-time sign-in, then the serial:
   ```sh
   och exec -- unity auth login --insecure-storage   # prints a URL to open in a browser
-  unity license activate --serial <serial>   # or: och exec -- unity license activate --serial <serial>
+  och exec -- unity license activate --serial <serial>
   ```
-- **Perpetual/legacy serial**: `unity license activate --serial <serial>` — no sign-in.
+- **Perpetual/legacy serial**: `och exec -- unity license activate --serial <serial>` — no
+  sign-in.
 - **`.ulf` license file**: set `UNITY_LICENSE_FILE`; the container activates it on start.
+
+**Finding the serial.** A subscription serial lives in the `Unity_lic.ulf` of a machine
+that is already activated. If the user doesn't know it, give them the extraction command
+for their host — search for `Main Value="` under `<Serial>`:
+
+```sh
+# Linux
+grep -o 'Main Value="[^"]*"' ~/.local/share/unity3d/Unity/Unity_lic.ulf | sed 's/.*Value="//; s/"$//'
+# macOS
+grep -o 'Main Value="[^"]*"' "/Library/Application Support/Unity/Unity_lic.ulf" | sed 's/.*Value="//; s/"$//'
+```
+
+The result looks like `F4-XXXX-XXXX-XXXX-XXXX-XXXX`; it goes in `UNITY_SERIAL` in the
+template's `.env` (`~/.config/och/templates/unity/.env`), after which the container
+re-activates on every start. Never ask the user to paste the serial into the chat, and
+never write it into the project.
 
 `--insecure-storage` (or `UNITY_INSECURE_STORAGE=1`) is required in this container because
 there is no system keyring; without it the login fails with `KEYRING_WRITE_FAILED`.
