@@ -1,12 +1,12 @@
 # OpenCodeHere
 
-`och` runs [opencode](https://opencode.ai) in a Docker container for a project directory.
-Each project gets its own container and volume, so nothing leaks between projects and
-nothing on your host is touched except the project itself. MIT licensed.
+`och` easily creates self-contained Docker instances of [opencode](https://opencode.ai).
+An instance can access one project directory on the host, and nothing else. Built-in
+environment templates cover .NET and Unity development.
 
 ## Install
 
-Linux x86_64, with Docker. No .NET runtime needed.
+Requires Linux (x86_64) and Docker.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/CeejayZSmith/open-code-here/main/install.sh | sh
@@ -15,8 +15,14 @@ curl -fsSL https://raw.githubusercontent.com/CeejayZSmith/open-code-here/main/in
 ## Use
 
 ```sh
-och init --project-directory ~/code/project   # once per project
-och --project-directory ~/code/project        # run opencode
+och init    # once per project
+och         # run opencode
+```
+
+To work on another directory without leaving the current one, pass `--project-directory`:
+
+```sh
+och --project-directory ~/code/project
 ```
 
 Add `--template dotnet` or `--template unity` to `init` for a stack-specific image.
