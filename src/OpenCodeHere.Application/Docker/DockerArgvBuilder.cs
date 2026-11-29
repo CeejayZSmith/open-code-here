@@ -9,14 +9,20 @@ public static class DockerArgvBuilder
     private const string AgentsTarget = "/och/.config/opencode/AGENTS.md";
     private const string KeysTarget = "/run/och/keys";
 
-    /// <summary>The one-off container that hands a fresh volume to the run user.</summary>
+    /// <summary>
+    /// The one-off container that hands the volume to the run user. A quick no-op when the
+    /// volume already belongs to them; a full recursive fix when it does not (an Editor
+    /// installed as root, or a volume carried over from an older image).
+    /// </summary>
     public static IReadOnlyList<string> Ownership(OpenCodeRun run) =>
     [
         "docker", "run", "--rm", "--user", "0:0",
         "--entrypoint", "sh",
         "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
         run.Image,
-        "-c", $"chown -R {run.Uid}:{run.Gid} {OpenCodeRun.HomeDirectory}",
+        "-c",
+        $"if [ \"$(stat -c %u {OpenCodeRun.HomeDirectory})\" != {run.Uid} ]; then "
+        + $"chown -R {run.Uid}:{run.Gid} {OpenCodeRun.HomeDirectory}; fi",
     ];
 
     /// <summary>Runs a command inside the already-running project container.</summary>

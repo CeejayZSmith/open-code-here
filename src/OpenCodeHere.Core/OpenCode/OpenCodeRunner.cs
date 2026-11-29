@@ -123,6 +123,14 @@ public sealed class OpenCodeRunner(
             return run.Failure!.Value;
         }
 
+        // The container is started by `och`, but repairing ownership here keeps
+        // `exec` usable when the volume predates an image or user change.
+        var ownership = await runtime.EnsureVolumeOwnedAsync(run.Value!.Run, cancellationToken);
+        if (!ownership.IsSuccess)
+        {
+            return ownership.Failure!.Value;
+        }
+
         return await runtime.ExecAsync(run.Value!.Run, command, cancellationToken);
     }
 

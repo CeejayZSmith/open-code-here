@@ -107,4 +107,15 @@ public sealed class DockerArgvBuilderTests
         Assert.Contains("sh", argv);
         Assert.Contains(argv, a => a.Contains("chown -R 1000:1001 /och"));
     }
+
+    [Fact]
+    public void Ownership_OnlyRechownsWhenTheVolumeHasTheWrongOwner()
+    {
+        var argv = DockerArgvBuilder.Ownership(Run());
+        var script = argv[argv.Count - 1];
+
+        // Guarded by an ownership check so a correctly-owned volume is left alone.
+        Assert.Contains("stat -c %u /och", script);
+        Assert.Contains("!= 1000", script);
+    }
 }
