@@ -10,9 +10,9 @@ public static class DockerArgvBuilder
     private const string KeysTarget = "/run/och/keys";
 
     /// <summary>
-    /// The one-off container that hands the volume to the run user. A quick no-op when the
-    /// volume already belongs to them; a full recursive fix when it does not (an Editor
-    /// installed as root, or a volume carried over from an older image).
+    /// The one-off container that hands a fresh volume to the run user. This is the only
+    /// step that runs as root, it chowns the volume and nothing else, and the marker means
+    /// it happens once per volume rather than on every command.
     /// </summary>
     public static IReadOnlyList<string> Ownership(OpenCodeRun run) =>
     [
@@ -21,8 +21,10 @@ public static class DockerArgvBuilder
         "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
         run.Image,
         "-c",
-        $"if [ \"$(stat -c %u {OpenCodeRun.HomeDirectory})\" != {run.Uid} ]; then "
-        + $"chown -R {run.Uid}:{run.Gid} {OpenCodeRun.HomeDirectory}; fi",
+        $"if [ ! -f {OpenCodeRun.HomeDirectory}/.och-prepared ]; then "
+        + $"chown -R {run.Uid}:{run.Gid} {OpenCodeRun.HomeDirectory} && "
+        + $"touch {OpenCodeRun.HomeDirectory}/.och-prepared && "
+        + $"chown {run.Uid}:{run.Gid} {OpenCodeRun.HomeDirectory}/.och-prepared; fi",
     ];
 
     /// <summary>Runs a command inside the already-running project container.</summary>

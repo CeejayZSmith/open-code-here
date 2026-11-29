@@ -109,13 +109,13 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
-    public void Ownership_OnlyRechownsWhenTheVolumeHasTheWrongOwner()
+    public void Ownership_RunsOncePerVolume()
     {
         var argv = DockerArgvBuilder.Ownership(Run());
         var script = argv[argv.Count - 1];
 
-        // Guarded by an ownership check so a correctly-owned volume is left alone.
-        Assert.Contains("stat -c %u /och", script);
-        Assert.Contains("!= 1000", script);
+        // Guarded by a marker so the root step happens once, not on every command.
+        Assert.Contains(".och-prepared", script);
+        Assert.Contains("chown -R 1000:1001 /och", script);
     }
 }
