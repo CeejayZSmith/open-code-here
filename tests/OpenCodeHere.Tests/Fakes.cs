@@ -111,6 +111,25 @@ internal sealed class FakeTemplates : ITemplateStore
 
     public bool ShadowsBuiltIn(string name) => Shadowed.Contains(name);
 
+    public HashSet<string> BuiltIns { get; } = new(StringComparer.Ordinal);
+
+    public bool IsBuiltIn(string name) => BuiltIns.Contains(name);
+
+    public string? CopiedTo { get; private set; }
+
+    public bool CopyFails { get; set; }
+
+    public Result<string> CopyToUser(string name)
+    {
+        if (CopyFails)
+        {
+            return Result<string>.Fail(Failure.Usage($"'{name}' cannot be copied"));
+        }
+
+        CopiedTo = $"/user/templates/{name}";
+        return Result<string>.Ok(CopiedTo);
+    }
+
     public void Add(string name, string? dockerfile = null, string? opencodeConfig = null, string? keys = null, string? env = null) =>
         Templates[name] = new Template(name, $"/templates/{name}", dockerfile, opencodeConfig, keys, env);
 }
@@ -172,6 +191,12 @@ internal sealed class FakeFileSystem : IFileSystem
     }
 
     public void SetUnixFileMode(string path, UnixFileMode mode) => Modes[path] = mode;
+
+    public IEnumerable<string> EnumerateFiles(string path)
+    {
+        var prefix = path.TrimEnd('/') + "/";
+        return Files.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+    }
 }
 
 internal sealed class FakeEnvironment : IEnvironment

@@ -276,6 +276,28 @@ public sealed class OpenCodeRunner(
         return Result<int>.Ok(await runtime.ExecAsync(run.Value!.Run, command, cancellationToken));
     }
 
+    /// <summary>
+    /// Copies a built-in template into the user template directory so it can be customised.
+    /// The copy shadows the built-in, so the user edits their own files from then on.
+    /// </summary>
+    public Result<int> CopyTemplate(string? name)
+    {
+        if (name is null)
+        {
+            return Failure.Usage("no template name given; usage: och copy-template <name>");
+        }
+
+        var copied = templates.CopyToUser(name);
+        if (!copied.IsSuccess)
+        {
+            return copied.Failure!.Value;
+        }
+
+        output.WriteLine($"Copied built-in template '{name}' to {copied.Value}.");
+        output.WriteLine("Edit it, then run 'och rebuild' to use the changes.");
+        return Result<int>.Ok(0);
+    }
+
     /// <summary>Prints the project's container, volume, template, and image. Never builds.</summary>
     public Result<int> Info(string? directory)
     {

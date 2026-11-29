@@ -71,6 +71,10 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
             new AddAdditionalDirectoryCommand(runner).ExecuteAsync(
                 new AddAdditionalDirectoryArgs(parsed.Get("project-directory"), parsed.Positional),
                 context)))
+    .Add(CommandBuilder.Create("copy-template", "Copy a built-in template into ~/.config/och/templates for editing")
+        .WithArgument("built-in template name")
+        .WithHandler((parsed, context) =>
+            new CopyTemplateCommand(runner).ExecuteAsync(new CopyTemplateArgs(parsed.Positional), context)))
     .Add(CommandBuilder.Create("exec", "Run a command inside the project's container")
         .WithOption("project-directory", "project directory (default: current)")
         .WithArgument("command (pass after --)")

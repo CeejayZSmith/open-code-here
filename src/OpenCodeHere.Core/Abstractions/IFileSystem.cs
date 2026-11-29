@@ -13,4 +13,7 @@ public interface IFileSystem
     void WriteAllText(string path, string contents);
 
     void SetUnixFileMode(string path, UnixFileMode mode);
+
+    /// <summary>Every file beneath <paramref name="path"/>, as absolute paths.</summary>
+    IEnumerable<string> EnumerateFiles(string path);
 }

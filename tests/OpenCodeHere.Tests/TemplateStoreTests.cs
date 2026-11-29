@@ -54,6 +54,51 @@ public sealed class TemplateStoreTests
     }
 
     [Fact]
+    public void CopyToUser_CopiesEveryFileAndScriptMode()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, BuiltIn, "dotnet");
+        files.Files.Add($"{BuiltIn}/dotnet/Dockerfile");
+        files.Contents[$"{BuiltIn}/dotnet/Dockerfile"] = "FROM base";
+        files.Files.Add($"{BuiltIn}/dotnet/run.sh");
+        files.Contents[$"{BuiltIn}/dotnet/run.sh"] = "#!/bin/sh";
+
+        var result = store.CopyToUser("dotnet");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal($"{User}/dotnet", result.Value);
+        Assert.Equal("FROM base", files.Contents[$"{User}/dotnet/Dockerfile"]);
+        Assert.Equal("#!/bin/sh", files.Contents[$"{User}/dotnet/run.sh"]);
+        Assert.True(files.Modes[$"{User}/dotnet/run.sh"] is var mode && (mode & UnixFileMode.UserExecute) != 0);
+        Assert.True(store.ShadowsBuiltIn("dotnet"));
+    }
+
+    [Fact]
+    public void CopyToUser_NotBuiltIn_IsUsageFailure()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, User, "mine");
+
+        var result = store.CopyToUser("mine");
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("not a built-in", result.Failure!.Value.Message);
+    }
+
+    [Fact]
+    public void CopyToUser_ExistingUserTemplate_IsUsageFailure()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, BuiltIn, "dotnet");
+        AddTemplate(files, User, "dotnet");
+
+        var result = store.CopyToUser("dotnet");
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("already exists", result.Failure!.Value.Message);
+    }
+
+    [Fact]
     public void Find_BuiltInTemplate_UsedWhenNoUserOverride()
     {
         var (store, files) = Create();

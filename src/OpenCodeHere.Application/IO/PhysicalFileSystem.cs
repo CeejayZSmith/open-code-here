@@ -30,4 +30,6 @@ public sealed class PhysicalFileSystem : IFileSystem
             File.SetUnixFileMode(path, mode);
         }
     }
+
+    public IEnumerable<string> EnumerateFiles(string path) => Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories);
 }

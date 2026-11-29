@@ -51,6 +51,7 @@ och add-additional-directory ~/code/other --project-directory ~/code/docs
 |---|---|
 | `och init` | initialize a project (creates `.och/`; fails if already initialized) |
 | `och add-additional-directory` | add read-only host directories to an existing project |
+| `och copy-template NAME` | copy a built-in template into your config for editing |
 | `och` | run opencode (default; current directory) |
 | `och --template T` | use a template, prompting before switching |
 | `och rebuild` | rebuild the image and container, then run |
@@ -85,7 +86,14 @@ Templates add a stack image, extra config, and agent instructions. `dotnet`, `no
 A user template whose name matches a built-in one (`dotnet`, `node`, `unity`) **overrides**
 it, and `och` prints a warning when it does. This is the supported way to customise a
 built-in image — for example a `dotnet` template that adds more tooling — without waiting
-for an `och` upgrade. Run `och rebuild` after changing a template.
+for an `och` upgrade.
+
+To customise a built-in, copy it into your config first, then edit the copy:
+
+```sh
+och copy-template dotnet   # -> ~/.config/och/templates/dotnet/
+och rebuild                # pick up the changes
+```
 
 Containers run as your unprivileged UID with `no-new-privileges`, so the agent **cannot**
 install packages at runtime (`apk`, `apt-get`, `npm -g`). Anything it needs must be baked

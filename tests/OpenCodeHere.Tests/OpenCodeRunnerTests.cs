@@ -118,6 +118,37 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public void CopyTemplate_CopiesAndReportsDestination()
+    {
+        var result = Runner().CopyTemplate("dotnet");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("/user/templates/dotnet", _templates.CopiedTo);
+        Assert.Contains("Copied built-in template 'dotnet'", _writer.Out.ToString());
+        Assert.Contains("och rebuild", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public void CopyTemplate_WithoutName_IsUsageFailure()
+    {
+        var result = Runner().CopyTemplate(null);
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Null(_templates.CopiedTo);
+    }
+
+    [Fact]
+    public void CopyTemplate_WhenStoreRefuses_SurfacesFailure()
+    {
+        _templates.CopyFails = true;
+
+        var result = Runner().CopyTemplate("nope");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+    }
+
+    [Fact]
     public void Init_WithAdditionalDirectory_PersistsIt()
     {
         _files.Directories.Add("/docs-source");
