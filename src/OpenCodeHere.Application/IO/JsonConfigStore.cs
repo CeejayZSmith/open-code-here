@@ -3,8 +3,8 @@ using OpenCodeHere.Core.Config;
 
 namespace OpenCodeHere.Application.IO;
 
-/// <summary>Bootstraps <c>~/.config/och</c> and reports what exists to mount.</summary>
-public sealed class JsonConfigStore(IEnvironment environment, IFileSystem fileSystem) : IOpenCodeHereConfigStore
+/// <summary>Bootstraps the config directory and reports what exists to mount.</summary>
+public sealed class JsonConfigStore(OchPaths paths, IFileSystem fileSystem) : IOpenCodeHereConfigStore
 {
     private const UnixFileMode KeysMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
@@ -14,12 +14,12 @@ public sealed class JsonConfigStore(IEnvironment environment, IFileSystem fileSy
         # Copy to secrets.env and fill in. Values are visible to `docker inspect`.
         #
         # Prefer ~/.config/och/keys/* instead and reference them from opencode.json:
-        #   { "provider": { "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } } }
+        #   { "provider": { "anthropic": { "options": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
         """;
 
     public SecretInputs Ensure()
     {
-        var root = Root;
+        var root = paths.Config;
         if (!fileSystem.DirectoryExists(root))
         {
             fileSystem.CreateDirectory(root, KeysMode);
@@ -38,11 +38,6 @@ public sealed class JsonConfigStore(IEnvironment environment, IFileSystem fileSy
             KeysDirectory: Existing(keys),
             SecretsEnvPath: Existing(Path.Combine(root, "secrets.env")));
     }
-
-    private string Root =>
-        environment.GetVariable("XDG_CONFIG_HOME") is { Length: > 0 } configHome
-            ? Path.Combine(configHome, "och")
-            : Path.Combine(environment.GetVariable("HOME") ?? "~", ".config", "och");
 
     private string? Existing(string path) =>
         fileSystem.FileExists(path) || fileSystem.DirectoryExists(path) ? path : null;

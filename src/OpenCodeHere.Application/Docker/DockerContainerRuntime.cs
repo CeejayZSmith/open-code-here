@@ -11,6 +11,23 @@ public sealed class DockerContainerRuntime : IContainerRuntime
 
     public IReadOnlyList<string> Describe(OpenCodeRun run) => DockerArgvBuilder.Run(run);
 
+    /// <summary>
+    /// Makes the project volume usable by the run user.
+    /// </summary>
+    /// <remarks>
+    /// A fresh Docker volume is root-owned and only root can change that, so this is the one
+    /// place <c>och</c> runs a container as root — it chowns the volume and nothing else.
+    /// The steps, in order:
+    /// <list type="number">
+    ///   <item>Run the ownership one-shot, which no-ops when <c>.och-prepared</c> exists.</item>
+    ///   <item>Probe, as the run user, that HOME and the config/data directories are writable.</item>
+    ///   <item>If the probe fails the marker was lying (for example a root-owned <c>.config</c>
+    ///     left by an older run), so drop the marker, chown again, and probe once more.</item>
+    /// </list>
+    /// TODO: this is a state machine spread over four process launches with ignored results in
+    /// the repair path. It works and is covered by manual testing, but it should become a single
+    /// template-driven "prepare" script with explicit exit codes rather than shell fragments.
+    /// </remarks>
     public Task<Result<bool>> EnsureVolumeOwnedAsync(OpenCodeRun run, CancellationToken cancellationToken) =>
         Task.Run(() =>
         {

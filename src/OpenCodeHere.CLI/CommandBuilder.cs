@@ -38,7 +38,8 @@ public sealed class CommandBuilder
         return this;
     }
 
-    public CommandBuilder WithFlag(string name, string help)    {
+    public CommandBuilder WithFlag(string name, string help)
+    {
         _flags.Add((name, help));
         return this;
     }
