@@ -6,7 +6,7 @@ environment templates cover .NET and Unity development.
 
 ## Install
 
-Requires Linux (x86_64) and Docker.
+Requires Linux and Docker.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/CeejayZSmith/open-code-here/main/install.sh | sh
