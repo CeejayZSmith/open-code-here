@@ -111,6 +111,41 @@ public sealed class OpenCodeRunner(
         return await runtime.RunInteractiveAsync(openCodeRun, cancellationToken);
     }
 
+    /// <summary>Runs a command inside the project's running container.</summary>
+    public async Task<Result<int>> ExecAsync(
+        string? directory,
+        IReadOnlyList<string> command,
+        CancellationToken cancellationToken)
+    {
+        var run = await PrepareAsync(directory, template: null, allowSwitch: false, cancellationToken);
+        if (!run.IsSuccess)
+        {
+            return run.Failure!.Value;
+        }
+
+        return await runtime.ExecAsync(run.Value!.Run, command, cancellationToken);
+    }
+
+    /// <summary>Prints the project's container, volume, template, and image.</summary>
+    public async Task<Result<int>> InfoAsync(string? directory, CancellationToken cancellationToken)
+    {
+        var run = await PrepareAsync(directory, template: null, allowSwitch: false, cancellationToken);
+        if (!run.IsSuccess)
+        {
+            return run.Failure!.Value;
+        }
+
+        var openCodeRun = run.Value!.Run;
+        var template = run.Value!.Template ?? "(none)";
+
+        output.WriteLine($"project:   {openCodeRun.ProjectDirectory}");
+        output.WriteLine($"template:  {template}");
+        output.WriteLine($"image:     {openCodeRun.Image}");
+        output.WriteLine($"container: {openCodeRun.ContainerName}");
+        output.WriteLine($"volume:    {openCodeRun.VolumeName}");
+        return 0;
+    }
+
     /// <summary>
     /// Removes the project's container, optionally its volume too. Leaves <c>.och/</c> alone,
     /// so the same project can be recreated with a fresh container.
@@ -192,6 +227,7 @@ public sealed class OpenCodeRunner(
             Image = image.Value ?? OpenCodeRun.DefaultImage,
             UseImageEntrypoint = image.Value is not null,
             AgentsFile = resolved?.AgentsFile,
+            ShmSize = resolved?.ShmSize,
             ProjectDirectory = projectDirectory,
             ContainerName = project.ContainerName,
             VolumeName = project.VolumeName,

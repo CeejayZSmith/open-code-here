@@ -84,9 +84,13 @@ public sealed class CommandBuilder
             var token = tokens[index];
             if (!valuesOnly && token == "--")
             {
+                // Everything after `--` is passed through verbatim (see `och exec`).
                 valuesOnly = true;
+                parsed.Rest.AddRange(tokens.Skip(index + 1));
+                break;
             }
-            else if (!valuesOnly && token.StartsWith("--", StringComparison.Ordinal))
+
+            if (token.StartsWith("--", StringComparison.Ordinal))
             {
                 var name = token[2..];
                 if (_options.Any(o => o.Name == name))
@@ -103,7 +107,7 @@ public sealed class CommandBuilder
                     parsed.AddFlag(name, _flags.Any(f => f.Name == name), $"{Environment.NewLine}usage: {Usage()}");
                 }
             }
-            else if (!valuesOnly && token.StartsWith('-') && token.Length > 1)
+            else if (token.StartsWith('-') && token.Length > 1)
             {
                 throw new UsageException($"unknown option '{token}'{Environment.NewLine}usage: {Usage()}");
             }

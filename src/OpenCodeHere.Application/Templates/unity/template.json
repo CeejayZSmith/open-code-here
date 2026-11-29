@@ -1,4 +1,5 @@
 {
   "name": "unity",
-  "description": "opencode with the Unity CLI and Unity's official agent skills, for Unity projects."
+  "description": "opencode with the Unity CLI and Unity's official agent skills, for Unity projects.",
+  "shmSize": "1g"
 }

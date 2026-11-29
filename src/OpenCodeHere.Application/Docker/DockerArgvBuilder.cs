@@ -19,6 +19,10 @@ public static class DockerArgvBuilder
         "-c", $"chown -R {run.Uid}:{run.Gid} {OpenCodeRun.HomeDirectory}",
     ];
 
+    /// <summary>Runs a command inside the already-running project container.</summary>
+    public static IReadOnlyList<string> Exec(OpenCodeRun run, IReadOnlyList<string> command) =>
+        ["docker", "exec", "-it", run.ContainerName, .. command];
+
     /// <summary>The interactive opencode container.</summary>
     public static IReadOnlyList<string> Run(OpenCodeRun run)
     {
@@ -32,6 +36,12 @@ public static class DockerArgvBuilder
             "-v", $"{run.ProjectDirectory}:{OpenCodeRun.WorkspaceDirectory}",
             "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
         };
+
+        if (run.ShmSize is { } shm)
+        {
+            argv.Add("--shm-size");
+            argv.Add(shm);
+        }
 
         foreach (var (name, value) in run.Environment)
         {

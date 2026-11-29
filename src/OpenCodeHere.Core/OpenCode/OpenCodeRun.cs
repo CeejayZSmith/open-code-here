@@ -32,5 +32,8 @@ public sealed record OpenCodeRun
     /// <summary>Installed as the container's global <c>AGENTS.md</c> when set.</summary>
     public string? AgentsFile { get; init; }
 
+    /// <summary>Value for <c>--shm-size</c>, or <c>null</c> for Docker's default.</summary>
+    public string? ShmSize { get; init; }
+
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
 }
