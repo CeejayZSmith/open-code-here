@@ -161,29 +161,33 @@ Unity's official agent skills are copied from `Unity-Technologies/skills` when t
 built, then placed in the container's global skills directory on first run. Refresh them
 with `och rebuild`.
 
-Unity licensing is configured in a per-template env file, which replaces `secrets.env` for
-this project:
+Unity licensing is opt-in and configured in a per-template env file, which replaces
+`secrets.env` for this project. The template ships an `env.example`, and `och` copies it to
+`~/.config/och/templates/unity/.env` the first time (never overwriting your edits):
 
 ```sh
 # ~/.config/och/templates/unity/.env
-UNITY_LICENSE_FILE=   # path to a .ulf license file
-UNITY_SERIAL=         # perpetual/legacy serial
+UNITY_LICENSE_FILE=        # path to a .ulf license file
+UNITY_SERIAL=              # perpetual/legacy serial
+UNITY_INSECURE_STORAGE=1   # needed for a one-time `unity auth login` (no keyring)
 ```
 
-The container licenses Unity before opencode starts. The Unity CLI has **no
-email/password sign-in**, so `UNITY_EMAIL`/`UNITY_PASSWORD` do not work — they're ignored
-with a warning. The unattended paths are:
+With neither set, `och` never prompts or signs in and Unity simply stays unlicensed.
 
-- **`UNITY_LICENSE_FILE`** — a `.ulf` license file, activated with `--file`.
-- **`UNITY_SERIAL`** — works without sign-in for perpetual/legacy serials only.
+The Unity CLI has **no email/password sign-in**, so `UNITY_EMAIL`/`UNITY_PASSWORD` do not
+work; they're ignored with a warning.
 
-A **subscription** serial (e.g. `F4-…`) needs an interactive `unity auth login` first,
-which prints a URL to open in your browser. Run it inside the container once per project
-volume:
+- **`.ulf` file** — set `UNITY_LICENSE_FILE`; activated unattended on start.
+- **Perpetual/legacy serial** — `UNITY_SERIAL` activates unattended.
+- **Subscription serial** (e.g. `F4-…`) — needs a one-time sign-in, then the serial, both
+  inside the container:
 
-```sh
-docker exec -it "$(docker ps --filter ancestor=och-template-unity --format '{{.Names}}' | head -1)" unity auth login
-```
+  ```sh
+  docker exec -it <container> unity auth login --insecure-storage
+  docker exec -it <container> unity license activate --serial "$UNITY_SERIAL"
+  ```
+
+  `--insecure-storage` is required because the container has no keyring.
 
 A failed or missing licence never blocks opencode; Unity commands just refuse to run until
 it is activated.

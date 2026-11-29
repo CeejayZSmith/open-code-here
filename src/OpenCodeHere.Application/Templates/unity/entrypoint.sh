@@ -21,34 +21,35 @@ if [ -d "$skills_src" ]; then
   fi
 fi
 
-# Licensing is best-effort: a failure must not block opencode, it only means
-# Unity commands will refuse to run. The Unity CLI has no username/password
-# option, so the two unattended paths are a license file (.ulf) and a serial.
-# A subscription serial still needs an interactive `unity auth login` first.
+# Licensing is opt-in and best-effort. Nothing here runs unless the template .env
+# supplies a license file or serial, so a fresh project never prompts or signs in.
+#
+# The Unity CLI has no username/password sign-in. A *subscription* serial needs a
+# one-time `unity auth login` first; the container has no keyring, so that login
+# needs UNITY_INSECURE_STORAGE=1 (set in env.example) to store the token in a file.
 license_unity() {
   timeout 20 unity license status >/dev/null 2>&1 && return 0
 
-  if [ -n "${UNITY_LICENSE_FILE:-}" ] && [ -f "${UNITY_LICENSE_FILE}" ]; then
-    timeout 120 unity license activate --file "$UNITY_LICENSE_FILE" --non-interactive \
-      && return 0
-    echo "och: could not activate the license file '${UNITY_LICENSE_FILE}'" >&2
+  if [ -z "${UNITY_LICENSE_FILE:-}" ] && [ -z "${UNITY_SERIAL:-}" ]; then
     return 0
+  fi
+
+  if [ -n "${UNITY_LICENSE_FILE:-}" ] && [ -f "${UNITY_LICENSE_FILE}" ]; then
+    timeout 120 unity license activate --file "$UNITY_LICENSE_FILE" --non-interactive && return 0
+    echo "och: could not activate the license file '${UNITY_LICENSE_FILE}'" >&2
   fi
 
   if [ -n "${UNITY_SERIAL:-}" ]; then
     timeout 120 unity license activate --serial "$UNITY_SERIAL" --non-interactive && return 0
     echo "och: serial activation failed. A subscription serial needs a sign-in first:" >&2
-    echo "och:   run 'unity auth login' in this container, then 'och rebuild' or restart" >&2
+    echo "och:   docker exec -it <container> unity auth login --insecure-storage" >&2
+    echo "och:   docker exec -it <container> unity license activate --serial \$UNITY_SERIAL" >&2
     return 0
   fi
 
   if [ -n "${UNITY_EMAIL:-}" ] || [ -n "${UNITY_PASSWORD:-}" ]; then
     echo "och: UNITY_EMAIL/UNITY_PASSWORD are ignored: the Unity CLI has no password sign-in." >&2
-    echo "och: set UNITY_LICENSE_FILE or UNITY_SERIAL, or run 'unity auth login'." >&2
   fi
-
-  echo "och: Unity is not licensed. Run 'unity auth login' for a subscription serial," >&2
-  echo "och: or set UNITY_LICENSE_FILE (.ulf) or UNITY_SERIAL in the template .env." >&2
 }
 
 license_unity

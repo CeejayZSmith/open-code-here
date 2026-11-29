@@ -15,15 +15,22 @@ pinned one.
 
 ## Licensing
 
-Check with `unity license status`. If no license is active, do **not** try to fix it
-yourself or ask for credentials: the Unity CLI has no password sign-in, and activation
-needs the user's account. Tell the user which path fits and let them choose:
+Check with `unity license status`. Licensing is **opt-in**: the container activates from
+`UNITY_LICENSE_FILE` or `UNITY_SERIAL` in the template's `.env`, and does nothing otherwise.
 
-- `unity auth login` — prints a URL; the user signs in. Required before a *subscription*
-  serial can be activated.
-- `unity license activate --serial <serial>` — works without sign-in for perpetual/legacy
-  serials only.
-- `UNITY_LICENSE_FILE` (a `.ulf`) is activated automatically by the container on start.
+The Unity CLI has **no username/password sign-in** — do not ask the user for credentials or
+try `--username`/`--password`. When a license is needed, tell the user which path fits:
+
+- **Subscription serial** (e.g. `F4-…`): needs a one-time sign-in, then the serial:
+  ```sh
+  unity auth login --insecure-storage   # prints a URL to open in a browser
+  unity license activate --serial <serial>
+  ```
+- **Perpetual/legacy serial**: `unity license activate --serial <serial>` — no sign-in.
+- **`.ulf` license file**: set `UNITY_LICENSE_FILE`; the container activates it on start.
+
+`--insecure-storage` (or `UNITY_INSECURE_STORAGE=1`) is required in this container because
+there is no system keyring; without it the login fails with `KEYRING_WRITE_FAILED`.
 
 Never put credentials in project files or commit them.
 
