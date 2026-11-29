@@ -26,15 +26,26 @@ public sealed class DockerContainerRuntime : IContainerRuntime
                     $"could not prepare volume '{run.VolumeName}': {result.StdErr.Trim()}"));
             }
 
-            // The script is a no-op when the marker exists, so verify it actually landed.
-            if (!ProcessRunner.Run(DockerArgvBuilder.VolumeIsPrepared(run)).StdOut.Contains("prepared", StringComparison.Ordinal))
+            // Verify what the container actually needs: a writable HOME *and* writable
+            // config/data directories, which a partially-created volume can lack.
+            var probe = ProcessRunner.Run(DockerArgvBuilder.VolumeIsPrepared(run));
+            if (probe.StdOut.Contains("prepared", StringComparison.Ordinal))
             {
-                return Result<bool>.Fail(Failure.Generic(
-                    $"volume '{run.VolumeName}' is not writable by uid {run.Uid}. "
-                    + "Docker could not change its ownership; try removing it with 'och destroy --volumes'."));
+                return Result<bool>.Ok(true);
             }
 
-            return Result<bool>.Ok(true);
+            // The marker made the prep script a no-op, but the volume is still unusable
+            // (for example a root-owned .config from an older run). Clear it and redo the
+            // full recursive chown once.
+            ProcessRunner.Run(DockerArgvBuilder.ForgetPrepared(run));
+            ProcessRunner.Run(DockerArgvBuilder.Ownership(run));
+
+            probe = ProcessRunner.Run(DockerArgvBuilder.VolumeIsPrepared(run));
+            return probe.StdOut.Contains("prepared", StringComparison.Ordinal)
+                ? Result<bool>.Ok(true)
+                : Result<bool>.Fail(Failure.Generic(
+                    $"volume '{run.VolumeName}' is not writable by uid {run.Uid}: {probe.StdErr.Trim()}{Environment.NewLine}"
+                    + "Run 'och destroy --volumes' to recreate it."));
         }, cancellationToken);
 
     public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken) =>

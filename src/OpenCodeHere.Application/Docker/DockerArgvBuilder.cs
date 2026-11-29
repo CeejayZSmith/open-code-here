@@ -31,14 +31,32 @@ public static class DockerArgvBuilder
     public static IReadOnlyList<string> Exec(OpenCodeRun run, IReadOnlyList<string> command) =>
         ["docker", "exec", "-it", run.ContainerName, .. command];
 
-    /// <summary>Checks the volume can be written by the run user; prints "prepared" when it can.</summary>
+    /// <summary>Removes the prepared marker so the next ownership pass runs the full chown.</summary>
+    public static IReadOnlyList<string> ForgetPrepared(OpenCodeRun run) =>
+    [
+        "docker", "run", "--rm", "--user", "0:0",
+        "--entrypoint", "sh",
+        "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
+        run.Image,
+        "-c", $"rm -f {OpenCodeRun.HomeDirectory}/.och-prepared",
+    ];
+
+    /// <summary>
+    /// Checks everything a run needs to write: HOME and the config/data directories the
+    /// entrypoint and opencode use. Prints "prepared" only when all of them are writable.
+    /// </summary>
     public static IReadOnlyList<string> VolumeIsPrepared(OpenCodeRun run) =>
     [
         "docker", "run", "--rm", "--user", $"{run.Uid}:{run.Gid}",
         "--entrypoint", "sh",
+        "-e", $"HOME={OpenCodeRun.HomeDirectory}",
         "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
         run.Image,
-        "-c", $"touch {OpenCodeRun.HomeDirectory}/.och-writable && echo prepared",
+        "-c",
+        "set -e; "
+        + "mkdir -p \"$HOME/.config/opencode\" \"$HOME/.local/share\" \"$HOME/.cache\"; "
+        + "touch \"$HOME/.och-writable\" \"$HOME/.config/opencode/.probe\"; "
+        + "echo prepared",
     ];
 
     /// <summary>The interactive opencode container.</summary>
