@@ -17,6 +17,10 @@ public sealed class OchPaths(IEnvironment environment)
 
     public string UserTemplates => Path.Combine(Config, "templates");
 
+    /// <summary>The single project-defined template directory, committed with the project.</summary>
+    public static string ProjectTemplate(string projectDirectory) =>
+        Path.Combine(projectDirectory, "och-template");
+
     private string Base(string variable, params string[] fallback) =>
         environment.GetVariable(variable) is { Length: > 0 } xdg
             ? xdg
