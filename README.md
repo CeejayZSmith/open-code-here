@@ -218,8 +218,8 @@ random id in `.och/config.json` (never committed — `och` writes `.och/.gitigno
   therefore impossible; install tools in the template's Dockerfile instead.
 - The project is mounted read-write; additional directories, config and keys read-only; the
   Docker socket never.
-- Each container runs its own opencode server (`--standalone`), so instances never share
-  sessions or state.
+- Each project gets its own container and `HOME` volume, so opencode's sessions and any
+  background server stay per project and never cross containers.
 - A permission baseline keeps the agent inside the project (see [Permissions](#permissions)).
 - `HOME` points at the project volume, so opencode data and caches stay per project.
 

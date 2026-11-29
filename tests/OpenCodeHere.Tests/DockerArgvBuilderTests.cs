@@ -129,18 +129,12 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
-    public void Run_RunsAStandaloneServerAfterTheImage()
+    public void Run_PassesNoArgsAfterTheImage()
     {
-        // Stock image: --standalone follows the image so it reaches the opencode entrypoint.
-        var stock = DockerArgvBuilder.Run(Run());
-        var stockImage = Array.IndexOf(stock.ToArray(), OpenCodeRun.DefaultImage);
-        Assert.True(stockImage >= 0);
-        Assert.Equal("--standalone", stock[stockImage + 1]);
-
-        // Template image: its entrypoint forwards "$@" to opencode.
-        var template = DockerArgvBuilder.Run(Run() with { Image = "och-template-unity", UseImageEntrypoint = true });
-        var templateImage = Array.IndexOf(template.ToArray(), "och-template-unity");
-        Assert.Equal("--standalone", template[templateImage + 1]);
+        // och passes no opencode flags, so any image works: the entrypoint launches the
+        // TUI with its own defaults. Isolation comes from one container/volume per project.
+        var argv = DockerArgvBuilder.Run(Run());
+        Assert.Equal(OpenCodeRun.DefaultImage, argv[argv.Count - 1]);
     }
 
     [Fact]
