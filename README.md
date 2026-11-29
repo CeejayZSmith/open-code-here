@@ -2,7 +2,7 @@
 
 `och` easily creates self-contained Docker instances of [opencode](https://opencode.ai).
 An instance can access one project directory on the host, and nothing else. Built-in
-environment templates cover .NET and Unity development.
+environment templates cover .NET, Node.js and Unity development.
 
 ## Install
 
@@ -26,13 +26,15 @@ och --project-directory ~/code/project
 ```
 
 Add `--template dotnet`, `--template node` or `--template unity` to `init` for a
-stack-specific image. `och` only runs in an initialized directory; `och help` lists every
-command.
+stack-specific image. To switch a project to a different named template later, pass
+`--template` to `och` (or `och rebuild`); it asks before switching, and
+`--allow-template-switch` skips the prompt. `och` only runs in an initialized directory;
+`och help` lists every command and `och help <command>` describes one.
 
-To give the agent **read-only** access to other sources on the host — for example running
+To give the agent **read-only** access to another source on the host — for example running
 `och` in a docs repo while documenting a separate source tree — pass `--additional-directory`
-one or more times. Each directory is mounted read-only at `/additional/<name>` and recorded
-in `.och/config.json`:
+to `init` (once). The directory is mounted read-only at `/additional/<name>` and recorded in
+`.och/config.json`:
 
 ```sh
 och init --additional-directory ~/code/project
@@ -49,16 +51,28 @@ och add-additional-directory ~/code/other --project-directory ~/code/docs
 
 | Command | |
 |---|---|
-| `och init` | initialize a project (creates `.och/`; fails if already initialized) |
-| `och add-additional-directory` | add read-only host directories to an existing project |
-| `och copy-template NAME` | copy a built-in template into your config for editing (`--to-project` for `./och-template/`) |
 | `och` | run opencode (default; current directory) |
-| `och --template T` | use a named template, prompting before switching (refused if `och-template/` exists) |
-| `och rebuild` | rebuild the image and container, then run |
-| `och destroy [--volumes]` | remove the container (and the volume, deleting data) |
+| `och init` | initialize a project (creates `.och/`; fails if already initialized) |
+| `och rebuild` | rebuild the template image and container, then run |
+| `och destroy [--volumes]` | remove the container (and, with `--volumes`, the volume and its data) |
 | `och exec -- CMD` | run a command in the project's running container |
-| `och info` | show the container, volume, template and image |
-| `och --dry-run` | print the docker command instead of running it |
+| `och info` | show the container, volume, template, image and read-only mounts |
+| `och add-additional-directory DIR` | add a read-only host directory to an existing project (alias: `add-directory`) |
+| `och copy-template NAME` | copy a built-in template into your config for editing (`--to-project` for `./och-template/`) |
+| `och version` | print the version |
+| `och help [command]` | list commands, or describe one |
+
+Common options:
+
+| Option | |
+|---|---|
+| `--project-directory DIR` | target a project other than the current directory (`run`, `rebuild`, `init`, `add-additional-directory`, `copy-template`, `exec`, `info`, `destroy`) |
+| `--template T` | use a named template (`run`, `rebuild`, `init`); refused when `och-template/` exists |
+| `--allow-template-switch` | switch templates without the confirmation prompt (`run`, `rebuild`) |
+| `--additional-directory DIR` | mount a host directory read-only (`init`) |
+| `--to-project` | copy the template into the project's `och-template/` (`copy-template`) |
+| `--volumes` | also remove the project volume, deleting data (`destroy`) |
+| `--dry-run` | print the docker command instead of running it (`run`, `rebuild`) |
 
 ## Configuration
 
