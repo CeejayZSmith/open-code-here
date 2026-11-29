@@ -38,6 +38,15 @@ internal sealed class FakeProjectStore : IProjectStore
         Project = project with { Config = project.Config with { Template = templateName } };
         return Result<bool>.Ok(true);
     }
+
+    public IReadOnlyList<string>? SavedAdditionalDirectories { get; private set; }
+
+    public Result<bool> SaveAdditionalDirectories(Project project, IReadOnlyList<string> directories)
+    {
+        SavedAdditionalDirectories = directories;
+        Project = project with { Config = project.Config with { AdditionalDirectories = directories } };
+        return Result<bool>.Ok(true);
+    }
 }
 
 internal sealed class FakeConfigStore : IOpenCodeHereConfigStore

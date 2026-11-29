@@ -73,6 +73,12 @@ public static class DockerArgvBuilder
             "-v", $"{run.VolumeName}:{OpenCodeRun.HomeDirectory}",
         };
 
+        foreach (var mount in run.ReadOnlyMounts)
+        {
+            argv.Add("-v");
+            argv.Add($"{mount.HostPath}:{mount.ContainerPath}:ro");
+        }
+
         if (run.ShmSize is { } shm)
         {
             argv.Add("--shm-size");

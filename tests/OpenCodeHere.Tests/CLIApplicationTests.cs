@@ -53,6 +53,28 @@ public sealed class CliApplicationTests
     }
 
     [Fact]
+    public async Task RepeatedOption_CollectsEveryValue()
+    {
+        var runs = new List<IReadOnlyList<string>>();
+        var app = CLIApplication.Create("och", "test")
+            .Add(CommandBuilder.Create("init", "Init")
+                .WithOption("additional-directory", "dir")
+                .WithHandler((parsed, _) =>
+                {
+                    runs.Add(parsed.GetAll("additional-directory"));
+                    return ValueTask.FromResult(CLIApplication.Success);
+                }));
+        var writer = new TestCLIWriter();
+
+        var code = await app.RunAsync(
+            ["init", "--additional-directory", "/a", "--additional-directory", "/b"],
+            new CommandContext(writer, writer, CancellationToken.None));
+
+        Assert.Equal(0, code);
+        Assert.Equal(["/a", "/b"], Assert.Single(runs));
+    }
+
+    [Fact]
     public async Task OptionWithoutValue_IsUsageError()
     {
         var (code, writer, runs) = await Run("--project-directory");

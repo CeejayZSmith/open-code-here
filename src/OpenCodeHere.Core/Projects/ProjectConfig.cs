@@ -20,4 +20,8 @@ public sealed record ProjectConfig
     /// <summary>The template this project runs with, or <c>null</c> for the stock image.</summary>
     [JsonPropertyName("template")]
     public string? Template { get; init; }
+
+    /// <summary>Extra host directories mounted read-only, each at <c>/additional/&lt;name&gt;</c>.</summary>
+    [JsonPropertyName("additionalDirectories")]
+    public IReadOnlyList<string> AdditionalDirectories { get; init; } = [];
 }

@@ -22,7 +22,7 @@ public static class Help
         foreach (var command in app.Commands)
         {
             var suffix = command.IsDefault ? "  (default)" : string.Empty;
-            writer.WriteLine($"  {command.Name,-12} {command.Description}{suffix}");
+            writer.WriteLine($"  {command.Name,-24} {command.Description}{suffix}");
         }
 
         writer.WriteLine(string.Empty);

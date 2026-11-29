@@ -9,6 +9,9 @@ public sealed record OpenCodeRun
     public const string HomeDirectory = "/och";
     public const string WorkspaceDirectory = "/workspace";
 
+    /// <summary>Read-only additional directories are mounted under this container path.</summary>
+    public const string AdditionalDirectoryRoot = "/additional";
+
     public required string Image { get; init; }
 
     public required string ProjectDirectory { get; init; }
@@ -34,6 +37,12 @@ public sealed record OpenCodeRun
 
     /// <summary>Value for <c>--shm-size</c>, or <c>null</c> for Docker's default.</summary>
     public string? ShmSize { get; init; }
+
+    /// <summary>
+    /// Extra host directories mounted read-only, as <c>(HostPath, ContainerPath)</c> pairs.
+    /// Used for additional project sources the agent may read but not modify.
+    /// </summary>
+    public IReadOnlyList<ReadOnlyMount> ReadOnlyMounts { get; init; } = [];
 
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
 }

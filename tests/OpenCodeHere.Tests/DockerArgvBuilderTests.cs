@@ -89,6 +89,23 @@ public sealed class DockerArgvBuilderTests
     }
 
     [Fact]
+    public void Run_MountsAdditionalDirectoriesReadOnly()
+    {
+        var argv = DockerArgvBuilder.Run(Run() with
+        {
+            ReadOnlyMounts = [new ReadOnlyMount("/home/me/source", "/additional/source")],
+        });
+
+        Assert.Contains("/home/me/source:/additional/source:ro", argv);
+    }
+
+    [Fact]
+    public void Run_WithoutAdditionalDirectories_MountsNone()
+    {
+        Assert.DoesNotContain(DockerArgvBuilder.Run(Run()), a => a.Contains("/additional/"));
+    }
+
+    [Fact]
     public void Run_LeavesTemplateImagesOwnEntrypoint()
     {
         var argv = DockerArgvBuilder.Run(Run() with { Image = "och-template-unity", UseImageEntrypoint = true });

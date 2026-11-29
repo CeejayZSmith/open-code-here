@@ -16,4 +16,7 @@ public interface IProjectStore
 
     /// <summary>Records the project's template in <c>config.json</c>.</summary>
     Result<bool> SaveTemplate(Project project, string? templateName);
+
+    /// <summary>Records the project's read-only additional directories in <c>config.json</c>.</summary>
+    Result<bool> SaveAdditionalDirectories(Project project, IReadOnlyList<string> directories);
 }

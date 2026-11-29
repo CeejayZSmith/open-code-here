@@ -28,9 +28,27 @@ och --project-directory ~/code/project
 Add `--template dotnet` or `--template unity` to `init` for a stack-specific image.
 `och` only runs in an initialized directory; `och help` lists every command.
 
+To give the agent **read-only** access to other sources on the host — for example running
+`och` in a docs repo while documenting a separate source tree — pass `--additional-directory`
+one or more times. Each directory is mounted read-only at `/additional/<name>` and recorded
+in `.och/config.json`:
+
+```sh
+och init --additional-directory ~/code/project
+och init --additional-directory ~/code/a --additional-directory ~/code/b   # repeatable
+```
+
+`och init` fails if the project is already initialized. To add (or add more) directories
+later, use `och add-additional-directory` (repeat the flag for several):
+
+```sh
+och add-additional-directory --additional-directory ~/code/source
+```
+
 | Command | |
 |---|---|
-| `och init` | initialize a project (creates `.och/`) |
+| `och init` | initialize a project (creates `.och/`; fails if already initialized) |
+| `och add-additional-directory` | add read-only host directories to an existing project |
 | `och` | run opencode (default; current directory) |
 | `och --template T` | use a template, prompting before switching |
 | `och rebuild` | rebuild the image and container, then run |
@@ -98,7 +116,8 @@ random id in `.och/config.json` (never committed — `och` writes `.och/.gitigno
 
 - Containers run as **your UID/GID**, never root — the only root step is a one-off `chown`
   when a volume is first created.
-- The project is mounted read-write; config and keys read-only; the Docker socket never.
+- The project is mounted read-write; additional directories, config and keys read-only; the
+  Docker socket never.
 - `HOME` points at the project volume, so opencode data and caches stay per project.
 
 ## Development

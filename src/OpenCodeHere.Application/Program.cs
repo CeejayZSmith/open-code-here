@@ -55,8 +55,24 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
     .Add(CommandBuilder.Create("init", "Initialize a project directory")
         .WithOption("project-directory", "project directory (default: current)")
         .WithOption("template", "initialize with a built-in template")
+        .WithOption("additional-directory", "add a host directory mounted read-only (repeatable)")
         .WithHandler((parsed, context) =>
-            new InitCommand(runner).ExecuteAsync(new InitArgs(parsed.Get("project-directory"), parsed.Get("template")), context)))
+            new InitCommand(runner).ExecuteAsync(
+                new InitArgs(
+                    parsed.Get("project-directory"),
+                    parsed.Get("template"),
+                    parsed.GetAll("additional-directory")),
+                context)))
+    .Add(CommandBuilder.Create("add-additional-directory", "Add read-only host directories to an existing project")
+        .WithAlias("add-directory")
+        .WithOption("project-directory", "project directory (default: current)")
+        .WithOption("additional-directory", "host directory to mount read-only (repeatable)")
+        .WithHandler((parsed, context) =>
+            new AddAdditionalDirectoryCommand(runner).ExecuteAsync(
+                new AddAdditionalDirectoryArgs(
+                    parsed.Get("project-directory"),
+                    parsed.GetAll("additional-directory")),
+                context)))
     .Add(CommandBuilder.Create("exec", "Run a command inside the project's container")
         .WithOption("project-directory", "project directory (default: current)")
         .WithArgument("command (pass after --)")

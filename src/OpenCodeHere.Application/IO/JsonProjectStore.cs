@@ -51,9 +51,14 @@ public sealed class JsonProjectStore(IFileSystem fileSystem) : IProjectStore
         return Init(projectDirectory);
     }
 
-    public Result<bool> SaveTemplate(Project project, string? templateName)
+    public Result<bool> SaveTemplate(Project project, string? templateName) =>
+        Save(project, project.Config with { Template = templateName });
+
+    public Result<bool> SaveAdditionalDirectories(Project project, IReadOnlyList<string> directories) =>
+        Save(project, project.Config with { AdditionalDirectories = directories });
+
+    private Result<bool> Save(Project project, ProjectConfig config)
     {
-        var config = project.Config with { Template = templateName };
         var path = Path.Combine(project.Directory, DirectoryName, "config.json");
 
         try

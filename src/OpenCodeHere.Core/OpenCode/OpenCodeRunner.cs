@@ -18,8 +18,11 @@ public sealed class OpenCodeRunner(
     IFileSystem fileSystem,
     ICLIWriter output)
 {
-    /// <summary>Creates <c>.och/</c> for a project, optionally recording a template.</summary>
-    public Result<int> Init(string? directory, string? template)
+    /// <summary>
+    /// Creates <c>.och/</c> for a project, optionally recording a template and adding
+    /// read-only additional directories. Fails if the project is already initialized.
+    /// </summary>
+    public Result<int> Init(string? directory, string? template, IReadOnlyList<string>? additionalDirectories = null)
     {
         var projectDirectory = ResolveDirectory(directory);
         if (!fileSystem.DirectoryExists(projectDirectory))
@@ -27,23 +30,22 @@ public sealed class OpenCodeRunner(
             return Failure.Usage($"project directory does not exist: {projectDirectory}");
         }
 
+        if (projects.Exists(projectDirectory))
+        {
+            return Failure.Usage(
+                $"'{projectDirectory}' is already an OpenCodeHere project"
+                + $"{Environment.NewLine}hint: use 'och add-additional-directory' to add read-only directories.");
+        }
+
+        var additional = ResolveAdditionalDirectories(additionalDirectories);
+        if (!additional.IsSuccess)
+        {
+            return additional.Failure!.Value;
+        }
+
         if (template is not null && templates.Find(template) is null)
         {
             return UnknownTemplate(template);
-        }
-
-        if (projects.Exists(projectDirectory))
-        {
-            var opened = projects.Open(projectDirectory);
-            if (template is not null && opened.IsSuccess && opened.Value!.Config.Template != template)
-            {
-                return projects.SaveTemplate(opened.Value!, template).IsSuccess
-                    ? Inform($"Template set to '{template}' in {projectDirectory}")
-                    : Failure.Generic($"could not save template for {projectDirectory}");
-            }
-
-            output.WriteError($"'{projectDirectory}' is already an OpenCodeHere project.");
-            return Result<int>.Ok(0);
         }
 
         var initialized = projects.Init(projectDirectory);
@@ -52,14 +54,155 @@ public sealed class OpenCodeRunner(
             return initialized.Failure!.Value;
         }
 
-        if (template is not null && !projects.SaveTemplate(initialized.Value!, template).IsSuccess)
+        var created = initialized.Value!;
+        if (template is not null)
         {
-            return Failure.Generic($"could not save template for {projectDirectory}");
+            if (!projects.SaveTemplate(created, template).IsSuccess)
+            {
+                return Failure.Generic($"could not save template for {projectDirectory}");
+            }
+
+            created = created with { Config = created.Config with { Template = template } };
         }
 
-        return Inform($"Initialized empty OpenCodeHere project in {Path.Combine(projectDirectory, ".och")}"
-            + (template is null ? string.Empty : $" (template: {template})"));
+        if (additional.Value!.Count > 0)
+        {
+            if (!projects.SaveAdditionalDirectories(created, additional.Value!).IsSuccess)
+            {
+                return Failure.Generic($"could not save additional directories for {projectDirectory}");
+            }
+
+            created = created with { Config = created.Config with { AdditionalDirectories = additional.Value! } };
+        }
+
+        var message = $"Initialized empty OpenCodeHere project in {Path.Combine(projectDirectory, ".och")}"
+            + (template is null ? string.Empty : $" (template: {template})");
+        foreach (var added in created.Config.AdditionalDirectories)
+        {
+            message += $"{Environment.NewLine}  read-only {added} at {AdditionalTarget(added)}";
+        }
+
+        return Inform(message);
     }
+
+    /// <summary>
+    /// Adds one or more host directories to an initialized project as read-only mounts,
+    /// at <c>/additional/&lt;name&gt;</c>. Already-present directories are skipped.
+    /// </summary>
+    public Result<int> AddAdditionalDirectories(string? directory, IReadOnlyList<string> directories)
+    {
+        var projectDirectory = ResolveDirectory(directory);
+        if (!fileSystem.DirectoryExists(projectDirectory))
+        {
+            return Failure.Usage($"project directory does not exist: {projectDirectory}");
+        }
+
+        if (directories.Count == 0)
+        {
+            return Failure.Usage("no directory given; pass --additional-directory <dir> (repeatable)");
+        }
+
+        var resolved = ResolveAdditionalDirectories(directories);
+        if (!resolved.IsSuccess)
+        {
+            return resolved.Failure!.Value;
+        }
+
+        var opened = projects.Open(projectDirectory);
+        if (!opened.IsSuccess)
+        {
+            return opened.Failure!.Value.Kind == FailureKind.NotInitialized
+                ? new Failure(
+                    FailureKind.NotInitialized,
+                    $"{opened.Failure!.Value.Message}{Environment.NewLine}"
+                    + $"hint: run 'och init {projectDirectory}' first.")
+                : opened.Failure!.Value;
+        }
+
+        var project = opened.Value!;
+        var merged = MergeAdditionalDirectories(project.Config.AdditionalDirectories, resolved.Value!);
+        if (merged.Count == project.Config.AdditionalDirectories.Count)
+        {
+            output.WriteError("No new directories added; they are already mounted.");
+            return Result<int>.Ok(0);
+        }
+
+        if (!projects.SaveAdditionalDirectories(project, merged).IsSuccess)
+        {
+            return Failure.Generic($"could not save additional directories for {projectDirectory}");
+        }
+
+        foreach (var added in merged.Except(project.Config.AdditionalDirectories, StringComparer.Ordinal))
+        {
+            output.WriteLine($"Added read-only directory {added} at {AdditionalTarget(added)}");
+        }
+
+        return Result<int>.Ok(0);
+    }
+
+    /// <summary>
+    /// Resolves and validates <c>--additional-directory</c> values: each must be an existing,
+    /// absolute directory (not a filesystem root), and duplicates are collapsed.
+    /// </summary>
+    private Result<IReadOnlyList<string>> ResolveAdditionalDirectories(IReadOnlyList<string>? directories)
+    {
+        if (directories is null || directories.Count == 0)
+        {
+            return Result<IReadOnlyList<string>>.Ok([]);
+        }
+
+        var resolved = new List<string>();
+        foreach (var raw in directories)
+        {
+            var path = ResolveDirectory(raw);
+            if (!fileSystem.DirectoryExists(path))
+            {
+                return Failure.Usage($"additional directory does not exist: {path}");
+            }
+
+            if (AdditionalTargetName(path) is null)
+            {
+                return Failure.Usage($"cannot use a filesystem root as an additional directory: {path}");
+            }
+
+            if (!resolved.Contains(path, StringComparer.Ordinal))
+            {
+                resolved.Add(path);
+            }
+        }
+
+        return Result<IReadOnlyList<string>>.Ok(resolved);
+    }
+
+    private static List<string> MergeAdditionalDirectories(
+        IReadOnlyList<string> existing,
+        IReadOnlyList<string> added)
+    {
+        var merged = new List<string>(existing);
+        foreach (var path in added)
+        {
+            if (!merged.Contains(path, StringComparer.Ordinal))
+            {
+                merged.Add(path);
+            }
+        }
+
+        return merged;
+    }
+
+    private static ReadOnlyMount AdditionalMount(string hostPath) =>
+        new(hostPath, AdditionalTarget(hostPath));
+
+    /// <summary>The last path segment, used to name the mount point inside the container.</summary>
+    private static string? AdditionalTargetName(string hostPath)
+    {
+        var name = Path.GetFileName(hostPath.TrimEnd(Path.DirectorySeparatorChar));
+        return string.IsNullOrEmpty(name) || name == "." || name == ".." ? null : name;
+    }
+
+    private static string AdditionalTarget(string hostPath) =>
+        $"{OpenCodeRun.AdditionalDirectoryRoot}/{AdditionalTargetName(hostPath)
+            ?? throw new ArgumentException("root paths cannot be mounted", nameof(hostPath))}";
 
     public Task<Result<int>> RunAsync(string? directory, string? template, bool allowSwitch, bool dryRun, CancellationToken cancellationToken) =>
         ExecuteAsync(directory, template, allowSwitch, dryRun, rebuild: false, cancellationToken);
@@ -151,6 +294,11 @@ public sealed class OpenCodeRunner(
         output.WriteLine($"image:     {image}");
         output.WriteLine($"container: {project.ContainerName}");
         output.WriteLine($"volume:    {project.VolumeName}");
+        foreach (var additional in project.Config.AdditionalDirectories)
+        {
+            output.WriteLine($"read-only: {additional} -> {AdditionalTarget(additional)}");
+        }
+
         return Result<int>.Ok(0);
     }
 
@@ -263,6 +411,7 @@ public sealed class OpenCodeRunner(
             UseImageEntrypoint = image.Value is not null,
             AgentsFile = resolved?.AgentsFile,
             ShmSize = resolved?.ShmSize,
+            ReadOnlyMounts = [.. project.Config.AdditionalDirectories.Select(AdditionalMount)],
             ProjectDirectory = projectDirectory,
             ContainerName = project.ContainerName,
             VolumeName = project.VolumeName,

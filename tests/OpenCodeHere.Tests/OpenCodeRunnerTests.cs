@@ -63,13 +63,14 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
-    public void Init_OnInitializedProject_DoesNothing()
+    public void Init_OnInitializedProject_IsUsageFailure()
     {
         var result = Runner().Init("/project", null);
 
-        Assert.True(result.IsSuccess);
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
         Assert.Equal(0, _projects.InitCount);
-        Assert.Contains("already", _writer.Err.ToString());
+        Assert.Contains("already", result.Failure!.Value.Message);
+        Assert.Contains("add-additional-directory", result.Failure!.Value.Message);
     }
 
     [Fact]
@@ -84,8 +85,111 @@ public sealed class OpenCodeRunnerTests
     }
 
     [Fact]
+    public void Init_WithAdditionalDirectory_PersistsIt()
+    {
+        _files.Directories.Add("/docs-source");
+        _projects.Initialized = false;
+
+        var result = Runner().Init("/project", null, ["/docs-source"]);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["/docs-source"], _projects.SavedAdditionalDirectories);
+        Assert.Contains("/docs-source", _writer.Out.ToString());
+        Assert.Contains("/additional/docs-source", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public void Init_WithMissingAdditionalDirectory_IsUsageFailure()
+    {
+        _projects.Initialized = false;
+        var result = Runner().Init("/project", null, ["/nope"]);
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Contains("/nope", result.Failure!.Value.Message);
+        Assert.Null(_projects.SavedAdditionalDirectories);
+    }
+
+    [Fact]
+    public void AddAdditionalDirectories_ToInitializedProject_PersistsMergedList()
+    {
+        _files.Directories.Add("/docs-source");
+        _projects.Project = _projects.Project with
+        {
+            Config = _projects.Project.Config with { AdditionalDirectories = ["/existing"] },
+        };
+
+        var result = Runner().AddAdditionalDirectories("/project", ["/docs-source"]);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["/existing", "/docs-source"], _projects.SavedAdditionalDirectories);
+        Assert.Contains("Added read-only directory /docs-source at /additional/docs-source", _writer.Out.ToString());
+    }
+
+    [Fact]
+    public void AddAdditionalDirectories_AlreadyPresent_IsNoOp()
+    {
+        _files.Directories.Add("/docs-source");
+        _projects.Project = _projects.Project with
+        {
+            Config = _projects.Project.Config with { AdditionalDirectories = ["/docs-source"] },
+        };
+
+        var result = Runner().AddAdditionalDirectories("/project", ["/docs-source"]);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(_projects.SavedAdditionalDirectories);
+        Assert.Contains("already mounted", _writer.Err.ToString());
+    }
+
+    [Fact]
+    public void AddAdditionalDirectories_MissingDirectory_IsUsageFailure()
+    {
+        var result = Runner().AddAdditionalDirectories("/project", ["/nope"]);
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+        Assert.Null(_projects.SavedAdditionalDirectories);
+    }
+
+    [Fact]
+    public void AddAdditionalDirectories_NoDirectories_IsUsageFailure()
+    {
+        var result = Runner().AddAdditionalDirectories("/project", []);
+
+        Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
+    }
+
+    [Fact]
+    public void AddAdditionalDirectories_UninitializedProject_IsNotInitialized()
+    {
+        _files.Directories.Add("/docs-source");
+        _projects.Initialized = false;
+
+        var result = Runner().AddAdditionalDirectories("/project", ["/docs-source"]);
+
+        Assert.Equal(FailureKind.NotInitialized, result.Failure!.Value.Kind);
+        Assert.Contains("och init /project", result.Failure!.Value.Message);
+    }
+
+    [Fact]
+    public async Task Run_MountsAdditionalDirectoriesReadOnly()
+    {
+        _files.Directories.Add("/docs-source");
+        _projects.Project = _projects.Project with
+        {
+            Config = _projects.Project.Config with { AdditionalDirectories = ["/docs-source"] },
+        };
+
+        await Run();
+
+        var mount = Assert.Single(_runtime.Ran!.ReadOnlyMounts);
+        Assert.Equal("/docs-source", mount.HostPath);
+        Assert.Equal("/additional/docs-source", mount.ContainerPath);
+    }
+
+    [Fact]
     public void Init_WithUnknownTemplate_IsUsageFailure()
     {
+        _projects.Initialized = false;
         var result = Runner().Init("/project", "nope");
 
         Assert.Equal(FailureKind.Usage, result.Failure!.Value.Kind);
