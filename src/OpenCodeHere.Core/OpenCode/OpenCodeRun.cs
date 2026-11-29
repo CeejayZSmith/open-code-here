@@ -5,7 +5,7 @@ namespace OpenCodeHere.Core.OpenCode;
 /// <summary>Everything needed to run one opencode session.</summary>
 public sealed record OpenCodeRun
 {
-    public const string DefaultImage = "ghcr.io/anomalyco/opencode:latest";
+    public const string DefaultImage = "ghcr.io/anomalyco/opencode:2";
     public const string HomeDirectory = "/och";
     public const string WorkspaceDirectory = "/workspace";
 
