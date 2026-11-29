@@ -20,9 +20,21 @@ public sealed class DockerContainerRuntime : IContainerRuntime
             }
 
             var result = ProcessRunner.Run(DockerArgvBuilder.Ownership(run));
-            return result.ExitCode == 0
-                ? Result<bool>.Ok(true)
-                : Result<bool>.Fail(Failure.Generic($"could not prepare volume '{run.VolumeName}': {result.StdErr.Trim()}"));
+            if (result.ExitCode != 0)
+            {
+                return Result<bool>.Fail(Failure.Generic(
+                    $"could not prepare volume '{run.VolumeName}': {result.StdErr.Trim()}"));
+            }
+
+            // The script is a no-op when the marker exists, so verify it actually landed.
+            if (!ProcessRunner.Run(DockerArgvBuilder.VolumeIsPrepared(run)).StdOut.Contains("prepared", StringComparison.Ordinal))
+            {
+                return Result<bool>.Fail(Failure.Generic(
+                    $"volume '{run.VolumeName}' is not writable by uid {run.Uid}. "
+                    + "Docker could not change its ownership; try removing it with 'och destroy --volumes'."));
+            }
+
+            return Result<bool>.Ok(true);
         }, cancellationToken);
 
     public Task<int> RunInteractiveAsync(OpenCodeRun run, CancellationToken cancellationToken) =>

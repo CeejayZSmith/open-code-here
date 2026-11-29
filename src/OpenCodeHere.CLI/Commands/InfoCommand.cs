@@ -8,8 +8,6 @@ public sealed record InfoArgs(string? ProjectDirectory);
 /// <summary>Prints the project's container, volume, template, and image.</summary>
 public sealed class InfoCommand(OpenCodeRunner runner) : ICLICommand<InfoArgs>
 {
-    public async ValueTask<int> ExecuteAsync(InfoArgs args, CommandContext context) =>
-        ExitCodes.Of(
-            await runner.InfoAsync(args.ProjectDirectory, context.CancellationToken),
-            context.Err);
+    public ValueTask<int> ExecuteAsync(InfoArgs args, CommandContext context) =>
+        ValueTask.FromResult(ExitCodes.Of(runner.Info(args.ProjectDirectory), context.Err));
 }
