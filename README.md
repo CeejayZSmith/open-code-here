@@ -137,6 +137,11 @@ RUN apk add --no-cache git nodejs npm   # or `apt-get install -y ...` on a Debia
 
 Then `och rebuild` to pick up the change.
 
+opencode publishes exact version tags only — there is no `:2` major-line tag, and `:latest`
+still pointed at the 1.x line when this was written. `och` and the built-in templates pin a
+known 2.x version; bump it in your template's `FROM` (and the Unity template's
+`OPENCODE_VERSION`) to move to a newer 2.x release.
+
 ### Project templates
 
 A project can commit its own template next to the code, so everyone who clones it gets the
