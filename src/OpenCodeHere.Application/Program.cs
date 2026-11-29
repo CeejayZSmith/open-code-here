@@ -36,7 +36,7 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
     .Add(CommandBuilder.Create("run", "Run opencode for a project")
         .AsDefault()
         .WithOption("project-directory", "project directory (default: current)")
-        .WithOption("template", "use a built-in template")
+        .WithOption("template", "named template (built-in or user); not allowed when och-template/ exists")
         .WithFlag("allow-template-switch", "switch templates without prompting")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
@@ -45,7 +45,7 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
                 context)))
     .Add(CommandBuilder.Create("rebuild", "Rebuild the template image and container, then run")
         .WithOption("project-directory", "project directory (default: current)")
-        .WithOption("template", "use a built-in template")
+        .WithOption("template", "named template (built-in or user); not allowed when och-template/ exists")
         .WithFlag("allow-template-switch", "switch templates without prompting")
         .WithFlag("dry-run", "print the docker command and exit")
         .WithHandler((parsed, context) =>
@@ -54,7 +54,7 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
                 context)))
     .Add(CommandBuilder.Create("init", "Initialize a project directory")
         .WithOption("project-directory", "project directory (default: current)")
-        .WithOption("template", "initialize with a built-in template")
+        .WithOption("template", "named template (built-in or user); not allowed when och-template/ exists")
         .WithOption("additional-directory", "host directory to mount read-only")
         .WithHandler((parsed, context) =>
             new InitCommand(runner).ExecuteAsync(
@@ -71,10 +71,14 @@ var cli = CLIApplication.Create("och", "open-code-here: opencode in a per-projec
             new AddAdditionalDirectoryCommand(runner).ExecuteAsync(
                 new AddAdditionalDirectoryArgs(parsed.Get("project-directory"), parsed.Positional),
                 context)))
-    .Add(CommandBuilder.Create("copy-template", "Copy a built-in template into ~/.config/och/templates for editing")
+    .Add(CommandBuilder.Create("copy-template", "Copy a built-in template for editing (user config, or the project with --to-project)")
+        .WithOption("project-directory", "project directory (default: current)")
+        .WithFlag("to-project", "copy into the project's committed och-template/")
         .WithArgument("built-in template name")
         .WithHandler((parsed, context) =>
-            new CopyTemplateCommand(runner).ExecuteAsync(new CopyTemplateArgs(parsed.Positional), context)))
+            new CopyTemplateCommand(runner).ExecuteAsync(
+                new CopyTemplateArgs(parsed.Positional, parsed.IsSet("to-project"), parsed.Get("project-directory")),
+                context)))
     .Add(CommandBuilder.Create("exec", "Run a command inside the project's container")
         .WithOption("project-directory", "project directory (default: current)")
         .WithArgument("command (pass after --)")
