@@ -1,0 +1,106 @@
+name: release
+
+# Manual-dispatch only: a maintainer starts this from the Actions UI or with
+# `gh workflow run release.yml -f version=v0.1.0`. It always builds the
+# dispatched branch, and creates the tag itself.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to create (e.g. v0.1.0)"
+        required: true
+        type: string
+
+# Least privilege by default; only the release job opts into contents:write.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test
+        run: dotnet test OpenCodeHere.slnx -c Release
+
+      - name: Set assembly version
+        id: version
+        run: echo "value=${INPUT_VERSION#v}" >> "$GITHUB_OUTPUT"
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+
+      # NativeAOT: no .NET runtime needed on the target machine, and the built-in
+      # templates are embedded in the single binary.
+      - name: Publish
+        run: >
+          dotnet publish src/OpenCodeHere.Application/OpenCodeHere.Application.csproj
+          -c Release -r ${{ matrix.rid }} --self-contained
+          -p:PublishAot=true
+          -p:StripSymbols=true
+          -p:Version=${{ steps.version.outputs.value }}
+          -o publish/${{ matrix.rid }}
+
+      - name: Smoke test
+        run: ./publish/${{ matrix.rid }}/och version
+
+      - name: Package
+        run: |
+          tar -czf "och-${{ matrix.rid }}.tar.gz" -C publish/${{ matrix.rid }} och
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: och-${{ matrix.rid }}
+          path: och-${{ matrix.rid }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only this job can create the release
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          name: ${{ inputs.version }}
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          generate_release_notes: true

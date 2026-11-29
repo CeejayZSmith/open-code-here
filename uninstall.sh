@@ -1,6 +1,5 @@
 #!/bin/sh
-# Removes what install.sh installed. User data (~/.config/och, ~/.local/share/och)
-# is left untouched; delete those yourself if you want a clean slate.
+# Removes what install.sh installed. User data (~/.config/och, templates) is kept.
 set -eu
 
 PREFIX="${OCH_PREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/och}"
@@ -10,7 +9,7 @@ say() { printf '%s\n' "$*"; }
 
 for dir in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/bin" /usr/local/bin; do
     link="$dir/och"
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$BIN_DIR/och-launcher" ]; then
+    if [ -L "$link" ] && [ "$(readlink "$link")" = "$BIN_DIR/och" ]; then
         rm -f "$link"
         say "Removed $link"
     fi
@@ -21,7 +20,6 @@ if [ -d "$BIN_DIR" ]; then
     say "Removed $BIN_DIR"
 fi
 
-# Drop the now-empty parent if we created it and nothing else lives there.
 if [ -d "$PREFIX" ] && [ -z "$(ls -A "$PREFIX")" ]; then
     rmdir "$PREFIX"
 fi

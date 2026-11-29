@@ -14,26 +14,38 @@ Each run opens a fresh session in the same container and volume; use opencode's 
 commands to switch between past sessions. The project directory is mounted read-write;
 nothing else on the host is.
 
+## Install
+
+Requires Docker. `och` ships as a self-contained binary — no .NET runtime needed.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/CeejayZSmith/open-code-here/main/install.sh | sh
+```
+
+It installs to `~/.local/share/och/bin` and links `och` into `~/.local/bin`. Pin a version
+with `OCH_VERSION=v0.1.0`, or install system-wide with
+`curl … | sudo sh`. `./uninstall.sh` reverses the install but keeps your config and
+templates.
+
+### From source
+
+Requires the .NET 10 SDK:
+
+```sh
+./build.sh        # NativeAOT publish into ./publish
+./install.sh      # same installer, using the local build
+```
+
 ## Quickstart
 
-Requires .NET 10 SDK to build and Docker to run:
-
 ```sh
-./build.sh        # dotnet publish into ./publish
-./install.sh      # copies to ~/.local/share/och/bin and links och into ~/.local/bin
+och init --project-directory ~/code/project     # once per project
+och --project-directory ~/code/project
 ```
 
-Run `sudo ./install.sh` to also get a system-wide `/usr/local/bin/och`. `./uninstall.sh`
-reverses the install (your `~/.config/och` and `~/.local/share/och/templates` are kept).
-The install symlinks a tiny wrapper that runs the published `och.dll` with `dotnet`, so keep
-the .NET runtime installed.
-
-To run from source without installing:
-
-```sh
-dotnet run --project src/OpenCodeHere.Application -- init --project-directory ~/code/project
-dotnet run --project src/OpenCodeHere.Application -- --project-directory ~/code/project
-```
+Use `--template dotnet` or `--template unity` to initialize with a stack-specific image.
+`och info` shows the project's container, volume, template and image; `och exec -- <cmd>`
+runs a command inside the running container; `och help <command>` explains each command.
 
 `och` refuses to run in a directory that hasn't been initialized with `och init` (like
 git, it fails with a `fatal:` error and suggests the command). Project directories are
