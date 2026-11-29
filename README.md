@@ -66,6 +66,7 @@ ship built in; put your own under `~/.config/och/templates/<name>/` with a
 
 The `unity` image has the Unity CLI and Unity's official agent skills, but not the Editor —
 the agent installs the version from `ProjectSettings/ProjectVersion.txt` into the volume.
+It currently builds for x86_64 only, matching the Unity Editor.
 Licensing is opt-in via `~/.config/och/templates/unity/.env` (created for you):
 
 ```sh
