@@ -6,7 +6,7 @@ ENV PATH="/opt/unity/bin:/opt/opencode/bin:${PATH}"
 # Runtime libraries the Unity CLI and Editor need, plus tooling.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git xz-utils unzip jq less \
+      bash ca-certificates curl git xz-utils unzip jq less docker.io docker-compose-v2 \
       libc6 libstdc++6 libgcc-s1 libssl3t64 zlib1g \
       libglib2.0-0t64 libgtk-3-0t64 libglu1-mesa libx11-6 libxext6 libxrandr2 \
       libxi6 libxcursor1 libxinerama1 libnss3 libasound2t64 libdbus-1-3 libgbm1 \
