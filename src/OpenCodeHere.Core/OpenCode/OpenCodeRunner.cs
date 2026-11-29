@@ -43,7 +43,7 @@ public sealed class OpenCodeRunner(
             }
 
             output.WriteError($"'{projectDirectory}' is already an OpenCodeHere project.");
-            return 0;
+            return Result<int>.Ok(0);
         }
 
         var initialized = projects.Init(projectDirectory);
@@ -90,7 +90,7 @@ public sealed class OpenCodeRunner(
                 ? "# no template"
                 : $"# template: {selectedTemplate}");
             output.WriteLine(string.Join(' ', runtime.Describe(openCodeRun).Select(Quote)));
-            return 0;
+            return Result<int>.Ok(0);
         }
 
         if (rebuild)
@@ -108,7 +108,7 @@ public sealed class OpenCodeRunner(
             return ownership.Failure!.Value;
         }
 
-        return await runtime.RunInteractiveAsync(openCodeRun, cancellationToken);
+        return Result<int>.Ok(await runtime.RunInteractiveAsync(openCodeRun, cancellationToken));
     }
 
     /// <summary>Runs a command inside the project's running container.</summary>
@@ -131,7 +131,7 @@ public sealed class OpenCodeRunner(
             return ownership.Failure!.Value;
         }
 
-        return await runtime.ExecAsync(run.Value!.Run, command, cancellationToken);
+        return Result<int>.Ok(await runtime.ExecAsync(run.Value!.Run, command, cancellationToken));
     }
 
     /// <summary>Prints the project's container, volume, template, and image. Never builds.</summary>
@@ -151,7 +151,7 @@ public sealed class OpenCodeRunner(
         output.WriteLine($"image:     {image}");
         output.WriteLine($"container: {project.ContainerName}");
         output.WriteLine($"volume:    {project.VolumeName}");
-        return 0;
+        return Result<int>.Ok(0);
     }
 
     /// <summary>
@@ -197,7 +197,7 @@ public sealed class OpenCodeRunner(
             output.WriteLine($"Removed volume '{openCodeRun.VolumeName}'.");
         }
 
-        return 0;
+        return Result<int>.Ok(0);
     }
 
     /// <summary>Loads the project and resolves its template. Never builds or mounts anything.</summary>
@@ -223,7 +223,7 @@ public sealed class OpenCodeRunner(
         var configured = project.Config.Template;
         return configured is not null && templates.Find(configured) is null
             ? UnknownTemplate(configured)
-            : (project, configured);
+            : Result<(Project Project, string? Template)>.Ok((project, configured));
     }
 
     /// <summary>Loads the project, resolves its template, builds its image, and builds the run.</summary>
@@ -257,7 +257,7 @@ public sealed class OpenCodeRunner(
             return image.Failure!.Value;
         }
 
-        return (new OpenCodeRun
+        return Result<(OpenCodeRun Run, string? Template)>.Ok((new OpenCodeRun
         {
             Image = image.Value ?? OpenCodeRun.DefaultImage,
             UseImageEntrypoint = image.Value is not null,
@@ -273,7 +273,7 @@ public sealed class OpenCodeRunner(
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
             },
-        }, selected.Value);
+        }, selected.Value));
     }
 
     /// <summary>A template's opencode.json and keys replace the user-level ones.</summary>
@@ -336,13 +336,13 @@ public sealed class OpenCodeRunner(
     private Result<int> Inform(string message)
     {
         output.WriteLine(message);
-        return 0;
+        return Result<int>.Ok(0);
     }
 
     private Result<string?> InformTemplate(string name)
     {
         output.WriteError($"Using template '{name}'.");
-        return name;
+        return Result<string?>.Ok(name);
     }
 
     /// <summary>Quotes an argument for a POSIX shell, leaving ordinary tokens bare.</summary>

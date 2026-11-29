@@ -5,10 +5,10 @@ using OpenCodeHere.Core.Templates;
 namespace OpenCodeHere.Application.IO;
 
 /// <summary>
-/// Resolves templates from <c>$XDG_DATA_HOME/och/templates</c> (default
-/// <c>~/.local/share/och/templates</c>) and then <c>$XDG_CONFIG_HOME/och/templates</c>.
+/// Resolves templates from the data directory first, then the config directory, so a
+/// user-authored template can shadow a built-in of the same name.
 /// </summary>
-public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem fileSystem) : ITemplateStore
+public sealed class JsonTemplateStore(OchPaths paths, IFileSystem fileSystem) : ITemplateStore
 {
     public IReadOnlyList<string> Available =>
         Roots
@@ -49,23 +49,14 @@ public sealed class JsonTemplateStore(IEnvironment environment, IFileSystem file
             ShmSize: parsed?.ShmSize);
     }
 
-    private IEnumerable<string> Roots =>
-    [
-        Path.Combine(Base("XDG_DATA_HOME", ".local", "share"), "och", "templates"),
-        Path.Combine(Base("XDG_CONFIG_HOME", ".config"), "och", "templates"),
-    ];
+    private IEnumerable<string> Roots => [paths.Templates, paths.UserTemplates];
 
     /// <summary>
     /// A template's env file is user data, so it lives in the config-dir template
     /// (<c>~/.config/och/templates/&lt;name&gt;/.env</c>) rather than next to a built-in.
     /// </summary>
     private string? EnvFor(string name) =>
-        Existing(Path.Combine(Base("XDG_CONFIG_HOME", ".config"), "och", "templates", name, ".env"));
-
-    private string Base(string variable, params string[] fallback) =>
-        environment.GetVariable(variable) is { Length: > 0 } xdg
-            ? xdg
-            : Path.Combine([environment.GetVariable("HOME") ?? "~", .. fallback]);
+        Existing(Path.Combine(paths.UserTemplates, name, ".env"));
 
     private string? Existing(string path) =>
         fileSystem.FileExists(path) || fileSystem.DirectoryExists(path) ? path : null;

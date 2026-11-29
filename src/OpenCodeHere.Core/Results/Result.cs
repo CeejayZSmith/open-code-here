@@ -34,7 +34,8 @@ public sealed class Result<T>
     [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Factory methods on Result<T> are idiomatic.")]
     public static Result<T> Fail(Failure failure) => new(default, failure);
 
-    public static implicit operator Result<T>(T value) => Ok(value);
-
+    // Failures convert implicitly so a use case can `return Failure.X(...)` directly;
+    // success is always explicit (`Result<T>.Ok(...)`) so a value never becomes a
+    // result by accident.
     public static implicit operator Result<T>(Failure failure) => Fail(failure);
 }

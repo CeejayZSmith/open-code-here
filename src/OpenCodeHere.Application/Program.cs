@@ -15,16 +15,17 @@ if (!OperatingSystem.IsLinux())
 
 var fileSystem = new PhysicalFileSystem();
 var environment = new HostEnvironment();
+var paths = new OchPaths(environment);
 IContainerRuntime runtime = new DockerContainerRuntime();
 var output = CLIWriter.Stdout;
 
-BuiltInTemplates.Install(environment, fileSystem);
+BuiltInTemplates.Install(paths, fileSystem);
 
 var runner = new OpenCodeRunner(
     new JsonProjectStore(fileSystem),
-    new JsonConfigStore(environment, fileSystem),
+    new JsonConfigStore(paths, fileSystem),
     runtime,
-    new JsonTemplateStore(environment, fileSystem),
+    new JsonTemplateStore(paths, fileSystem),
     new DockerImageBuilder(output),
     new ConsoleConfirmation(),
     environment,

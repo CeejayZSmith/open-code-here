@@ -16,6 +16,8 @@ public sealed class ConsoleConfirmation : IUserConfirmation
 
         Console.Error.Write(question.EndsWith(' ') ? question : question + " ");
         var answer = Console.ReadLine()?.Trim();
-        return answer is not null && (answer.Equals("y", StringComparison.OrdinalIgnoreCase) || answer.Equals("yes", StringComparison.OrdinalIgnoreCase));
+        return Result<bool>.Ok(
+            answer is not null
+            && (answer.Equals("y", StringComparison.OrdinalIgnoreCase) || answer.Equals("yes", StringComparison.OrdinalIgnoreCase)));
     }
 }

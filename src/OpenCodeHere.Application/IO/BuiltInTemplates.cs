@@ -4,10 +4,10 @@ using OpenCodeHere.Core.Abstractions;
 namespace OpenCodeHere.Application.IO;
 
 /// <summary>
-/// Installs the templates embedded in the executable into the user's data directory
-/// (<c>~/.local/share/och/templates</c>) if they are not already there. Built-in templates
-/// belong to the binary: <c>install.sh</c> clears that directory before running so upgrades
-/// always ship the current set. User templates live under the config directory instead.
+/// Installs the templates embedded in the executable into the data directory if they are not
+/// already there. Built-in templates belong to the binary: <c>install.sh</c> clears that
+/// directory before running so upgrades always ship the current set. User templates live
+/// under the config directory instead.
 /// </summary>
 public static class BuiltInTemplates
 {
@@ -16,21 +16,19 @@ public static class BuiltInTemplates
     private const UnixFileMode DirectoryMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
-    public static void Install(IEnvironment environment, IFileSystem fileSystem)
+    public static void Install(OchPaths paths, IFileSystem fileSystem)
     {
-        var templates = Path.Combine(DataRoot(environment), "och", "templates");
-
         // Only extract a built-in tree that is not already there (install.sh clears it on
         // upgrade). env.example is offered separately, since the user's .env is their file.
-        if (!fileSystem.DirectoryExists(templates))
+        if (!fileSystem.DirectoryExists(paths.Templates))
         {
-            fileSystem.CreateDirectory(templates, DirectoryMode);
+            fileSystem.CreateDirectory(paths.Templates, DirectoryMode);
 
             foreach (var name in typeof(BuiltInTemplates).Assembly.GetManifestResourceNames()
                          .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)))
             {
                 var relative = name[Prefix.Length..];
-                var destination = Path.Combine(templates, relative);
+                var destination = Path.Combine(paths.Templates, relative);
                 fileSystem.CreateDirectory(Path.GetDirectoryName(destination)!, DirectoryMode);
                 fileSystem.WriteAllText(destination, Read(name));
 
@@ -45,7 +43,7 @@ public static class BuiltInTemplates
             }
         }
 
-        OfferEnvExamples(environment, fileSystem);
+        OfferEnvExamples(paths, fileSystem);
     }
 
     /// <summary>
@@ -53,7 +51,7 @@ public static class BuiltInTemplates
     /// <c>~/.config/och/templates/&lt;name&gt;/.env</c> when the user has no env file yet.
     /// Never overwrites: that file belongs to the user.
     /// </summary>
-    private static void OfferEnvExamples(IEnvironment environment, IFileSystem fileSystem)
+    private static void OfferEnvExamples(OchPaths paths, IFileSystem fileSystem)
     {
         foreach (var name in typeof(BuiltInTemplates).Assembly.GetManifestResourceNames()
                      .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal) && n.EndsWith(EnvExample, StringComparison.Ordinal)))
@@ -64,7 +62,7 @@ public static class BuiltInTemplates
                 continue;
             }
 
-            var directory = Path.Combine(ConfigRoot(environment), "och", "templates", template);
+            var directory = Path.Combine(paths.UserTemplates, template);
             if (fileSystem.FileExists(Path.Combine(directory, ".env")))
             {
                 continue;
@@ -81,14 +79,4 @@ public static class BuiltInTemplates
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
-
-    private static string DataRoot(IEnvironment environment) =>
-        environment.GetVariable("XDG_DATA_HOME") is { Length: > 0 } data
-            ? data
-            : Path.Combine(environment.GetVariable("HOME") ?? "~", ".local", "share");
-
-    private static string ConfigRoot(IEnvironment environment) =>
-        environment.GetVariable("XDG_CONFIG_HOME") is { Length: > 0 } config
-            ? config
-            : Path.Combine(environment.GetVariable("HOME") ?? "~", ".config");
 }
