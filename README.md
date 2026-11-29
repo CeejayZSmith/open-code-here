@@ -84,8 +84,8 @@ Templates add a stack image, extra config, and agent instructions. `dotnet`, `no
 
 Containers run as your unprivileged UID with `no-new-privileges`, so the agent **cannot**
 install packages at runtime (`apk`, `apt-get`, `npm -g`). Anything it needs must be baked
-into the template's `Dockerfile` — every built-in template installs `git`, and add your own
-tools there:
+into the template's `Dockerfile` — every built-in template installs `git`, and the `dotnet`
+and `unity` templates also include the Docker CLI and Compose. Add your own tools there:
 
 ```dockerfile
 FROM ghcr.io/anomalyco/opencode:latest
