@@ -43,6 +43,26 @@ public sealed class TemplateStoreTests
     }
 
     [Fact]
+    public void Find_ParsesAllowShellFromManifest()
+    {
+        var (store, files) = Create();
+        files.Directories.Add($"{User}/dotnet");
+        files.Files.Add($"{User}/dotnet/template.json");
+        files.Contents[$"{User}/dotnet/template.json"] = "{ \"allowShell\": true }";
+
+        Assert.True(store.Find("dotnet")!.AllowShell);
+    }
+
+    [Fact]
+    public void Find_AllowShellDefaultsToFalse()
+    {
+        var (store, files) = Create();
+        AddTemplate(files, User, "plain");
+
+        Assert.False(store.Find("plain")!.AllowShell);
+    }
+
+    [Fact]
     public void ShadowsBuiltIn_TrueOnlyWhenBothRootsHaveTheTemplate()
     {
         var (store, files) = Create();
