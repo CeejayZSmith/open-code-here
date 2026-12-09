@@ -21,7 +21,7 @@ LOCAL="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/publish"
 say() { printf '%s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 
-[ "$(uname -s)" = Linux ] || die "och is only supported on Linux"
+[ "$(uname -s)" = Linux ] || [ "${OCH_FORCE_PLATFORM:-0}" = 1 ] || die "och is only supported on Linux"
 
 case "$(uname -m)" in
     x86_64|amd64) ;;
