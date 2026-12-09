@@ -32,6 +32,45 @@ public sealed class BuiltInTemplatesTests
     }
 
     [Fact]
+    public void Install_ExtractsThePythonTemplate_WithItsShellConveniences()
+    {
+        var (paths, files) = Create();
+
+        BuiltInTemplates.Install(paths, files);
+
+        Assert.Equal(
+            """
+            {
+              "name": "python",
+              "description": "opencode with Python 3.14, uv and common Python dev tooling, for Python projects.",
+              "allowShell": true
+            }
+
+            """,
+            files.Contents[$"{paths.Templates}/python/template.json"].Replace("\r\n", "\n"));
+        Assert.Contains("apk add", files.Contents[$"{paths.Templates}/python/Dockerfile"]);
+        Assert.Contains("uv", files.Contents[$"{paths.Templates}/python/Dockerfile"]);
+        Assert.True(files.FileExists($"{paths.Templates}/python/AGENTS.md"));
+    }
+
+    [Fact]
+    public void Install_OffersThePythonEnvExample()
+    {
+        var (paths, files) = Create();
+
+        BuiltInTemplates.Install(paths, files);
+
+        var env = $"{paths.UserTemplates}/python/.env";
+        Assert.True(files.FileExists(env));
+        Assert.Contains("UV_SYSTEM_CERTS=1", files.Contents[env]);
+
+        // The user's own .env is never overwritten, even if the example changes.
+        files.Contents[env] = "UV_SYSTEM_CERTS=0";
+        BuiltInTemplates.Install(paths, files);
+        Assert.Equal("UV_SYSTEM_CERTS=0", files.Contents[env]);
+    }
+
+    [Fact]
     public void Install_RefreshesStaleEmbeddedTemplateFiles()
     {
         var (paths, files) = Create();

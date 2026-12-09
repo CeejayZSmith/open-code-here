@@ -13,8 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shipped built-in templates, installed into the data dir on first run. -->
-    <EmbeddedResource Include="Templates\**\*" LogicalName="templates/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Shipped built-in templates, installed into the data dir on first run. The template
+         items go in as files (rather than by glob) because a glob loses their last newline. -->
+    <Content Include="Templates\**\*" LogicalName="templates/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="@(Content->'%(FullPath)')" LogicalName="%(LogicalName)" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,5 @@
+{
+  "name": "python",
+  "description": "opencode with Python 3.14, uv and common Python dev tooling, for Python projects.",
+  "allowShell": true
+}

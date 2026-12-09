@@ -2,7 +2,7 @@
 
 `och` easily creates self-contained Docker instances of [opencode](https://opencode.ai).
 An instance can access one project directory on the host, and nothing else. Built-in
-environment templates cover .NET, Node.js and Unity development.
+environment templates cover .NET, Node.js, Python and Unity development.
 
 ## Install
 
@@ -25,7 +25,7 @@ To work on another directory without leaving the current one, pass `--project-di
 och --project-directory ~/code/project
 ```
 
-Add `--template dotnet`, `--template node` or `--template unity` to `init` for a
+Add `--template dotnet`, `--template node`, `--template python` or `--template unity` to `init` for a
 stack-specific image. To switch a project to a different named template later, pass
 `--template` to `och` (or `och rebuild`); it asks before switching, and
 `--allow-template-switch` skips the prompt. `och` only runs in an initialized directory;
@@ -95,8 +95,8 @@ Keeps your API keys out of `docker inspect` — reference them from `opencode.js
 Every container gets a permission baseline mounted as opencode's system config. The agent
 can read and write the project directory, can read (but never edit) directories added with
 `--additional-directory`, and must ask before touching anything else. Shell commands ask by
-default; the `dotnet`, `node` and `unity` templates set `allowShell` so builds, tests and
-package managers run without prompting.
+default; the `dotnet`, `node`, `python` and `unity` templates set `allowShell` so builds, tests
+and package managers run without prompting.
 
 The baseline is a default, not a lock. opencode merges permission rules from every config
 file (last match wins), so a template's `opencode.json` — or your own `~/.config/och/opencode.json`
@@ -106,14 +106,14 @@ alongside the system baseline.
 
 ## Templates
 
-Templates add a stack image, extra config, and agent instructions. `dotnet`, `node` and
-`unity` ship built in; put your own under `~/.config/och/templates/<name>/` with a
+Templates add a stack image, extra config, and agent instructions. `dotnet`, `node`,
+`python` and `unity` ship built in; put your own under `~/.config/och/templates/<name>/` with a
 `template.json`, and optionally a `Dockerfile`, `opencode.json`, `keys/`, `AGENTS.md` or
 `env.example`. A project can also commit its own template in `och-template/` (see
 [Project templates](#project-templates)). Set `"allowShell": true` in `template.json` to let
 shell commands run without prompting (the built-in stack templates do this).
 
-A user template whose name matches a built-in one (`dotnet`, `node`, `unity`) **overrides**
+A user template whose name matches a built-in one (`dotnet`, `node`, `python`, `unity`) **overrides**
 it, and `och` prints a warning when it does. This is the supported way to customise a
 built-in image — for example a `dotnet` template that adds more tooling — without waiting
 for an `och` upgrade.
@@ -207,6 +207,15 @@ grep -o 'Main Value="[^"]*"' ~/.local/share/unity3d/Unity/Unity_lic.ulf | sed 's
 ```
 
 A missing licence never blocks opencode; Unity commands just refuse to run.
+
+### Python
+
+The `python` image has Python 3, `uv` (the package manager and runner), `pytest`,
+`ruff`, `mypy` and the native build libraries common wheels need. It sets
+`UV_PYTHON_PREFERENCE=only-system`, so `uv` uses the image's interpreter rather than
+downloading one — pin it with `requires-python` in `pyproject.toml`. Credentials and
+`UV_*` settings go in `~/.config/och/templates/python/.env` (created for you); it ships
+with `UV_SYSTEM_CERTS=1` so `uv` trusts the image's certificate store.
 
 ## How it works
 

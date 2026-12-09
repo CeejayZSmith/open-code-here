@@ -18,7 +18,7 @@ public static class BaselinePolicy
 
     /// <summary>
     /// The JSON written to <see cref="ContainerPath"/>. When <paramref name="allowShell"/> is
-    /// set (stack templates that drive dotnet/unity/npm/git) shell runs without prompting;
+    /// set (stack templates that drive dotnet/unity/npm/uv/git) shell runs without prompting;
     /// otherwise it asks, matching opencode 1's default.
     /// </summary>
     public static string Json(bool allowShell) =>

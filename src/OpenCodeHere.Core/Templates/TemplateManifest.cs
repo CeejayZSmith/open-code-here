@@ -25,7 +25,7 @@ public sealed record TemplateManifest
 
     /// <summary>
     /// When <c>true</c>, the container's permission baseline lets shell commands run without
-    /// prompting, for stacks that drive builds and package managers (dotnet, node, unity).
+    /// prompting, for stacks that drive builds and package managers (dotnet, node, python, unity).
     /// When omitted or <c>false</c>, shell asks, matching opencode 1's default.
     /// </summary>
     [JsonPropertyName("allowShell")]
