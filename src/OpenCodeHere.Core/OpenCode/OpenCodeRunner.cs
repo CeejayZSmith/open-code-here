@@ -510,7 +510,7 @@ public sealed class OpenCodeRunner(
             VolumeName = project.VolumeName,
             Uid = environment.Uid,
             Gid = environment.Gid,
-            Secrets = SecretsFor(resolved, config.Ensure(allowShell)),
+            Secrets = MergeKeys(resolved, config.Ensure(allowShell, resolved?.OpencodeConfig)),
             Environment = new Dictionary<string, string>
             {
                 ["TERM"] = environment.GetVariable("TERM") ?? "xterm-256color",
@@ -518,13 +518,18 @@ public sealed class OpenCodeRunner(
         }, resolved?.Name));
     }
 
-    /// <summary>A template's opencode.json and keys replace the user-level ones.</summary>
-    private static SecretInputs SecretsFor(Template? template, SecretInputs user) =>
+    /// <summary>
+    /// A template's keys directory and env file still replace the user-level ones. Its
+    /// <c>opencode.json</c> does not: that is merged into the system config by
+    /// <see cref="Config.IOpenCodeHereConfigStore.Ensure"/>, so the user's own config is never
+    /// replaced. The user's config is mounted as-is.
+    /// </summary>
+    private static SecretInputs MergeKeys(Template? template, SecretInputs user) =>
         template is null
             ? user
             : user with
             {
-                OpencodeConfigPath = template.OpencodeConfig ?? user.OpencodeConfigPath,
+                OpencodeConfigPath = user.OpencodeConfigPath,
                 KeysDirectory = template.KeysDirectory ?? user.KeysDirectory,
                 SecretsEnvPath = template.EnvFile ?? user.SecretsEnvPath,
             };

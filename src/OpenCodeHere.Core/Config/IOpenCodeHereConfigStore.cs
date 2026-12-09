@@ -18,5 +18,10 @@ public interface IOpenCodeHereConfigStore
 {
     /// <summary>Creates any missing defaults and returns what should be mounted.</summary>
     /// <param name="allowShell">Whether the permission baseline lets shell run without prompting.</param>
-    SecretInputs Ensure(bool allowShell);
+    /// <param name="templateConfig">
+    /// A template's <c>opencode.json</c>, or <c>null</c>. Its contents are merged into the system
+    /// config (under the user's own config) so a template supplies defaults rather than replacing
+    /// what the user configured.
+    /// </param>
+    SecretInputs Ensure(bool allowShell, string? templateConfig);
 }

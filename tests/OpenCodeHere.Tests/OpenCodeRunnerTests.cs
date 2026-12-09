@@ -318,19 +318,22 @@ public sealed class OpenCodeRunnerTests
         await Run();
 
         Assert.Null(_confirmation.Asked);
-        Assert.Equal("/templates/dotnet/opencode.json", _runtime.Ran!.Secrets.OpencodeConfigPath);
+        Assert.Equal("/templates/dotnet/opencode.json", _config.TemplateConfig);
     }
 
     [Fact]
-    public async Task TemplateFiles_ReplaceUserConfig()
+    public async Task TemplateConfig_NeverReplacesTheUserConfig()
     {
+        // The user's own opencode.json owns providers/model/keys; a template contributes through
+        // the merged system config instead (regression: it used to replace the user's mount).
         _templates.Add("unity", opencodeConfig: "/templates/unity/opencode.json", keys: "/templates/unity/keys");
         _config.Result = new SecretInputs("/cfg/opencode.json", "/cfg/keys", "/cfg/secrets.env");
 
         await Run(template: "unity");
 
         var secrets = _runtime.Ran!.Secrets;
-        Assert.Equal("/templates/unity/opencode.json", secrets.OpencodeConfigPath);
+        Assert.Equal("/cfg/opencode.json", secrets.OpencodeConfigPath);
+        Assert.Equal("/templates/unity/opencode.json", _config.TemplateConfig);
         Assert.Equal("/templates/unity/keys", secrets.KeysDirectory);
         Assert.Equal("/cfg/secrets.env", secrets.SecretsEnvPath);
     }
@@ -645,7 +648,8 @@ public sealed class OpenCodeRunnerTests
         await Run();
 
         var secrets = _runtime.Ran!.Secrets;
-        Assert.Equal("/project/och-template/opencode.json", secrets.OpencodeConfigPath);
+        Assert.Equal("/cfg/opencode.json", secrets.OpencodeConfigPath);
+        Assert.Equal("/project/och-template/opencode.json", _config.TemplateConfig);
         Assert.Equal("/cfg/keys", secrets.KeysDirectory);
         Assert.Equal("/cfg/secrets.env", secrets.SecretsEnvPath);
     }

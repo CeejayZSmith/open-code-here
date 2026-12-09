@@ -4,10 +4,10 @@ using OpenCodeHere.Core.Abstractions;
 namespace OpenCodeHere.Application.IO;
 
 /// <summary>
-/// Installs the templates embedded in the executable into the data directory if they are not
-/// already there. Built-in templates belong to the binary: <c>install.sh</c> clears that
-/// directory before running so upgrades always ship the current set. User templates live
-/// under the config directory instead.
+/// Installs the templates embedded in the executable into the data directory. Built-in templates
+/// belong to the binary: that directory is regenerated whenever the embedded set differs from what
+/// is on disk, so upgrading the binary ships the current templates even when it is replaced
+/// without <c>install.sh</c>. User templates live under the config directory and are never touched.
 /// </summary>
 public static class BuiltInTemplates
 {
@@ -15,35 +15,62 @@ public static class BuiltInTemplates
     private const string EnvExample = "env.example";
     private const UnixFileMode DirectoryMode =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private const UnixFileMode ScriptMode =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+        | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
     public static void Install(OchPaths paths, IFileSystem fileSystem)
     {
-        // Only extract a built-in tree that is not already there (install.sh clears it on
-        // upgrade). env.example is offered separately, since the user's .env is their file.
-        if (!fileSystem.DirectoryExists(paths.Templates))
+        var embedded = typeof(BuiltInTemplates).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(Prefix, StringComparison.Ordinal) && !name.EndsWith(EnvExample, StringComparison.Ordinal))
+            .ToList();
+
+        // Regenerate only when the binary's templates differ from disk. Without this, replacing the
+        // binary (rather than running install.sh, which clears the directory) would keep stale
+        // templates forever, and a template change would never reach an existing install.
+        if (NeedsInstall(paths, fileSystem, embedded))
         {
             fileSystem.CreateDirectory(paths.Templates, DirectoryMode);
 
-            foreach (var name in typeof(BuiltInTemplates).Assembly.GetManifestResourceNames()
-                         .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)))
+            foreach (var name in embedded)
             {
-                var relative = name[Prefix.Length..];
-                var destination = Path.Combine(paths.Templates, relative);
+                var destination = Path.Combine(paths.Templates, name[Prefix.Length..]);
                 fileSystem.CreateDirectory(Path.GetDirectoryName(destination)!, DirectoryMode);
                 fileSystem.WriteAllText(destination, Read(name));
 
                 // Scripts shipped with a template must stay executable in the copy.
                 if (destination.EndsWith(".sh", StringComparison.Ordinal))
                 {
-                    fileSystem.SetUnixFileMode(destination,
-                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                        | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
-                        | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                    fileSystem.SetUnixFileMode(destination, ScriptMode);
                 }
             }
         }
 
         OfferEnvExamples(paths, fileSystem);
+    }
+
+    /// <summary>
+    /// True when the on-disk templates do not match the embedded ones: a file is missing, or its
+    /// contents differ (which is how a binary upgrade introduces new template files and settings).
+    /// </summary>
+    private static bool NeedsInstall(OchPaths paths, IFileSystem fileSystem, IEnumerable<string> embedded)
+    {
+        if (!fileSystem.DirectoryExists(paths.Templates))
+        {
+            return true;
+        }
+
+        foreach (var name in embedded)
+        {
+            var path = Path.Combine(paths.Templates, name[Prefix.Length..]);
+            if (!fileSystem.FileExists(path) || fileSystem.ReadAllText(path) != Read(name))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

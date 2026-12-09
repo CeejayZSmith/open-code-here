@@ -10,6 +10,15 @@ public static class DockerArgvBuilder
     private const string KeysTarget = "/run/och/keys";
 
     /// <summary>
+    /// Where a template's <c>opencode.json</c> is mounted. Deliberately not the user's config
+    /// path: opencode merges system config under the user's, so a template can contribute the
+    /// ocCode-provided defaults (such as the DSML recovery plugin) without hiding the providers,
+    /// model and credentials the user configured in <c>~/.config/och/opencode.json</c>.
+    /// </summary>
+    private const string TemplateConfigTarget = BaselinePolicy.ContainerPath;
+
+
+    /// <summary>
     /// The one-off container that hands a fresh volume to the run user. This is the only
     /// step that runs as root, it chowns the volume and nothing else, and the marker means
     /// it happens once per volume rather than on every command.

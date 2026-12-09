@@ -55,9 +55,13 @@ internal sealed class FakeConfigStore : IOpenCodeHereConfigStore
 
     public bool LastAllowShell { get; private set; }
 
-    public SecretInputs Ensure(bool allowShell)
+    /// <summary>The template's <c>opencode.json</c> passed to the last <see cref="Ensure"/>.</summary>
+    public string? TemplateConfig { get; private set; }
+
+    public SecretInputs Ensure(bool allowShell, string? templateConfig)
     {
         LastAllowShell = allowShell;
+        TemplateConfig = templateConfig;
         return Result;
     }
 }

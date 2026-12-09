@@ -9,7 +9,10 @@ namespace OpenCodeHere.Core.Templates;
 /// <param name="Name">The template name (its directory).</param>
 /// <param name="Directory">The template's directory on the host.</param>
 /// <param name="Dockerfile">Built into an image when present.</param>
-/// <param name="OpencodeConfig">Replaces the user's opencode.json mount when present.</param>
+/// <param name="OpencodeConfig">
+/// Merged into the container's system config, which opencode layers *under* the user's config,
+/// so a template supplies defaults without replacing what the user configured.
+/// </param>
 /// <param name="KeysDirectory">Replaces the user's keys mount when present.</param>
 /// <param name="EnvFile">Replaces the user's secrets.env when present.</param>
 /// <param name="AgentsFile">Installed as the container's global AGENTS.md when present.</param>

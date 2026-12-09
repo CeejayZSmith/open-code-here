@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using OpenCodeHere.Core.Abstractions;
 using OpenCodeHere.Core.Config;
 using OpenCodeHere.Core.OpenCode;
@@ -18,7 +20,9 @@ public sealed class JsonConfigStore(OchPaths paths, IFileSystem fileSystem) : IO
         #   { "providers": { "anthropic": { "settings": { "apiKey": "{file:/run/och/keys/anthropic}" } } } }
         """;
 
-    public SecretInputs Ensure(bool allowShell)
+    public SecretInputs Ensure(bool allowShell) => Ensure(allowShell, templateConfig: null);
+
+    public SecretInputs Ensure(bool allowShell, string? templateConfig)
     {
         var root = paths.Config;
         if (!fileSystem.DirectoryExists(root))
@@ -34,12 +38,48 @@ public sealed class JsonConfigStore(OchPaths paths, IFileSystem fileSystem) : IO
             fileSystem.CreateDirectory(keys, KeysMode);
         }
 
+        var baseline = WriteBaseline(root, allowShell);
+
+        // The user's opencode.json is mounted read-only and untouched; a template contributes
+        // through the system config instead, which opencode merges underneath the user's.
         return new SecretInputs(
             OpencodeConfigPath: Existing(Path.Combine(root, "opencode.json")),
             KeysDirectory: Existing(keys),
             SecretsEnvPath: Existing(Path.Combine(root, "secrets.env")),
-            BaselineConfigPath: WriteBaseline(root, allowShell),
+            BaselineConfigPath: templateConfig is null
+                ? baseline
+                : WriteTemplateBaseline(root, templateConfig, baseline),
             AllowShell: allowShell);
+    }
+
+    /// <summary>
+    /// Writes the file mounted as the container's system config (<c>/etc/opencode/opencode.json</c>):
+    /// och's permission baseline with a template's <c>opencode.json</c> merged in. opencode merges
+    /// system config *under* the user's config, so a template can only supply defaults the user
+    /// has not set. A built-in template shipping the DSML recovery plugin therefore cannot hide
+    /// the providers, model or keys the user configured in <c>~/.config/och/opencode.json</c>.
+    /// </summary>
+    private string WriteTemplateBaseline(string root, string templateConfig, string baseline)
+    {
+        var baselineNode = JsonNode.Parse(fileSystem.ReadAllText(baseline))!.AsObject();
+        var merged = (JsonObject)baselineNode.DeepClone();
+        var template = JsonNode.Parse(fileSystem.ReadAllText(templateConfig))!.AsObject();
+
+        // A template must not supply permission rules: those always come from och's baseline, so a
+        // template cannot relax the isolation it was given. (allowShell controls shell instead.)
+        template.Remove("permissions");
+
+        JsonMerge.DeepMerge(merged, template);
+
+        var directory = Path.Combine(root, "templates");
+        if (!fileSystem.DirectoryExists(directory))
+        {
+            fileSystem.CreateDirectory(directory, KeysMode);
+        }
+
+        var path = Path.Combine(directory, "opencode.json");
+        fileSystem.WriteAllText(path, merged.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        return path;
     }
 
     /// <summary>
